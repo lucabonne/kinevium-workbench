@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import math
+import os
 import subprocess
 import sys
 import time
@@ -379,36 +380,146 @@ def test_rosbags_preview_rate_benchmark() -> None:
     assert heavy_hz >= 1.0
 
 
-@pytest.mark.skipif(
-    not (_rosbags_available() and _ros2_generated_available()),
-    reason="requires both rosbags and built mixed_robot_interfaces ROS 2 Python bindings",
-)
-def test_crosscheck_against_ros2_generated_typesupport() -> None:
-    rclpy_ser = importlib.import_module("rclpy.serialization")
-    iface_msg = importlib.import_module("mixed_robot_interfaces.msg")
-
-    msg = iface_msg.SensorFrame()
-    msg.header.frame_id = "ci_frame"
-    msg.seq_id = 7
+def _fill_sensor_frame(msg: Any, *, frame_id: str, seq_id: int) -> None:
+    msg.header.frame_id = frame_id
+    msg.seq_id = seq_id
     msg.sensor_name = "lidar"
-    msg.status = iface_msg.SensorFrame.STATUS_OK
+    msg.status = 0
     msg.valid = True
     msg.calibration = [0.25, 0.5, 0.75, 1.0]
     msg.measurements = [1.5, 2.5, 3.5]
 
-    cdr_bytes = bytes(rclpy_ser.serialize_message(msg))
-    decoder = RosbagsDecoder(distro="jazzy")
-    decoder.register_interface_dir("mixed_robot_interfaces", INTERFACES_DIR)
-    decoded = decoder.decode("mixed_robot_interfaces/msg/SensorFrame", cdr_bytes)
 
-    assert decoded.status == "decoded"
-    assert decoded.fields["header"]["frame_id"] == "ci_frame"
-    assert decoded.fields["seq_id"] == 7
-    assert decoded.fields["sensor_name"] == "lidar"
-    assert decoded.fields["status"] == 0
-    assert decoded.fields["valid"] is True
-    assert decoded.fields["calibration"] == [0.25, 0.5, 0.75, 1.0]
-    assert decoded.fields["measurements"] == [1.5, 2.5, 3.5]
+def _expected_sensor_frame(*, frame_id: str, seq_id: int) -> dict[str, Any]:
+    return {
+        "header": {"stamp": {"sec": 0, "nanosec": 0}, "frame_id": frame_id},
+        "seq_id": seq_id,
+        "sensor_name": "lidar",
+        "status": 0,
+        "valid": True,
+        "calibration": [0.25, 0.5, 0.75, 1.0],
+        "measurements": [1.5, 2.5, 3.5],
+    }
+
+
+def _build_sensor_frame(ros: Any) -> tuple[Any, dict[str, Any]]:
+    msg = ros.msg.SensorFrame()
+    _fill_sensor_frame(msg, frame_id="ci_frame", seq_id=7)
+    return msg, _expected_sensor_frame(frame_id="ci_frame", seq_id=7)
+
+
+def _build_detection(ros: Any) -> tuple[Any, dict[str, Any]]:
+    msg = ros.msg.Detection()
+    msg.label = "cone"
+    msg.confidence = 0.5
+    msg.bbox = [1.0, 2.0, 3.5, 4.25]
+    return msg, {"label": "cone", "confidence": 0.5, "bbox": [1.0, 2.0, 3.5, 4.25]}
+
+
+def _build_detection_array(ros: Any) -> tuple[Any, dict[str, Any]]:
+    msg = ros.msg.DetectionArray()
+    _fill_sensor_frame(msg.frame, frame_id="array_frame", seq_id=9)
+    first = ros.msg.Detection()
+    first.label = "a"
+    first.confidence = 0.25
+    first.bbox = [0.0, 1.0, 2.0, 3.0]
+    second = ros.msg.Detection()
+    second.label = "b"
+    second.confidence = 0.75
+    second.bbox = [4.0, 5.0, 6.0, 7.0]
+    msg.detections = [first, second]
+    expected = {
+        "frame": _expected_sensor_frame(frame_id="array_frame", seq_id=9),
+        "detections": [
+            {"label": "a", "confidence": 0.25, "bbox": [0.0, 1.0, 2.0, 3.0]},
+            {"label": "b", "confidence": 0.75, "bbox": [4.0, 5.0, 6.0, 7.0]},
+        ],
+    }
+    return msg, expected
+
+
+def _build_set_mode_request(ros: Any) -> tuple[Any, dict[str, Any]]:
+    msg = ros.srv.SetMode.Request()
+    msg.mode = 1
+    msg.reason = "operator"
+    return msg, {"mode": 1, "reason": "operator"}
+
+
+def _build_set_mode_response(ros: Any) -> tuple[Any, dict[str, Any]]:
+    msg = ros.srv.SetMode.Response()
+    msg.accepted = True
+    msg.message = "ok"
+    return msg, {"accepted": True, "message": "ok"}
+
+
+def _build_navigate_goal(ros: Any) -> tuple[Any, dict[str, Any]]:
+    msg = ros.action.NavigateTrack.Goal()
+    msg.track_id = "track_1"
+    msg.max_speed = 1.5
+    return msg, {"track_id": "track_1", "max_speed": 1.5}
+
+
+def _build_navigate_result(ros: Any) -> tuple[Any, dict[str, Any]]:
+    msg = ros.action.NavigateTrack.Result()
+    msg.success = True
+    msg.summary = "arrived"
+    return msg, {"success": True, "summary": "arrived"}
+
+
+def _build_navigate_feedback(ros: Any) -> tuple[Any, dict[str, Any]]:
+    msg = ros.action.NavigateTrack.Feedback()
+    msg.progress = 0.5
+    return msg, {"progress": 0.5}
+
+
+_CROSSCHECK_CASES = {
+    "SensorFrame": ("mixed_robot_interfaces/msg/SensorFrame", _build_sensor_frame),
+    "Detection": ("mixed_robot_interfaces/msg/Detection", _build_detection),
+    "DetectionArray": ("mixed_robot_interfaces/msg/DetectionArray", _build_detection_array),
+    "SetMode_Request": ("mixed_robot_interfaces/srv/SetMode_Request", _build_set_mode_request),
+    "SetMode_Response": ("mixed_robot_interfaces/srv/SetMode_Response", _build_set_mode_response),
+    "NavigateTrack_Goal": (
+        "mixed_robot_interfaces/action/NavigateTrack_Goal",
+        _build_navigate_goal,
+    ),
+    "NavigateTrack_Result": (
+        "mixed_robot_interfaces/action/NavigateTrack_Result",
+        _build_navigate_result,
+    ),
+    "NavigateTrack_Feedback": (
+        "mixed_robot_interfaces/action/NavigateTrack_Feedback",
+        _build_navigate_feedback,
+    ),
+}
+
+
+@pytest.mark.skipif(
+    not (_rosbags_available() and _ros2_generated_available()),
+    reason="requires both rosbags and built mixed_robot_interfaces ROS 2 Python bindings",
+)
+@pytest.mark.parametrize("case", sorted(_CROSSCHECK_CASES))
+def test_crosscheck_against_ros2_generated_typesupport(case: str) -> None:
+    """ROS-generated type support serialises; rosbags must decode to identical fields."""
+    distro = os.environ.get("ROS_DISTRO", "").strip().lower()
+    if not distro:
+        pytest.skip("ROS_DISTRO is not set; cannot select the matching rosbags typestore")
+
+    rclpy_ser = importlib.import_module("rclpy.serialization")
+    ros = types.SimpleNamespace(
+        msg=importlib.import_module("mixed_robot_interfaces.msg"),
+        srv=importlib.import_module("mixed_robot_interfaces.srv"),
+        action=importlib.import_module("mixed_robot_interfaces.action"),
+    )
+    schema, builder = _CROSSCHECK_CASES[case]
+    ros_msg, expected = builder(ros)
+    cdr_bytes = bytes(rclpy_ser.serialize_message(ros_msg))
+
+    decoder = RosbagsDecoder(distro=distro)
+    decoder.register_interface_dir("mixed_robot_interfaces", INTERFACES_DIR)
+    decoded = decoder.decode(schema, cdr_bytes)
+
+    assert decoded.status == "decoded", decoded.reason
+    assert decoded.fields == expected
 
 
 def test_mcap_check_humble_missing_refuses_with_exact_command(
