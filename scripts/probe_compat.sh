@@ -3,6 +3,14 @@
 # Emits a structured JSON report on stdout. Never installs packages.
 # Runs an isolated temp-dir MCAP write/read-back smoke test only when ROS 2
 # and the MCAP rosbag2 storage plugin are already installed.
+#
+# MCAP strictness (D36, D72): when ROS_DISTRO is set (a ROS-sourced environment),
+# the MCAP write/read-back MUST succeed or the script exits 2 after printing the
+# report. Default is strict when CI=true (GitHub Actions) and lenient otherwise.
+# Override with KINEVIUM_REQUIRE_MCAP=1 (force strict) or =0 (force lenient).
+# When strict, the JSON report is also echoed to stderr so it lands in CI job
+# logs even if stdout is redirected to an artifact file (disable with
+# KINEVIUM_PROBE_ECHO_STDERR=0).
 
 set -euo pipefail
 
@@ -295,6 +303,13 @@ def _git_commit() -> str | None:
     return proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else None
 
 
+def _require_mcap() -> bool:
+    explicit = os.environ.get("KINEVIUM_REQUIRE_MCAP")
+    if explicit is not None:
+        return explicit.strip().lower() in {"1", "true", "yes"}
+    return os.environ.get("CI", "").strip().lower() == "true"
+
+
 def main() -> int:
     os_release = _read_os_release()
     arch = platform.machine() or os.uname().machine
@@ -341,8 +356,19 @@ def main() -> int:
         "zenoh_bridge_status": _probe_zenoh_bridge(apt_packages, ros_distro, arch),
         "rmw_zenoh_status": _probe_rmw_zenoh(apt_packages, ros_distro, arch),
     }
-    json.dump(report, sys.stdout, indent=2, sort_keys=False)
-    sys.stdout.write("\n")
+    rendered = json.dumps(report, indent=2, sort_keys=False)
+    sys.stdout.write(rendered + "\n")
+
+    require_mcap = _require_mcap()
+    if os.environ.get("KINEVIUM_PROBE_ECHO_STDERR", "1" if require_mcap else "0") == "1":
+        sys.stderr.write(rendered + "\n")
+
+    if require_mcap and ros_distro and mcap_ok is not True:
+        sys.stderr.write(
+            f"probe_compat: MCAP write/read-back required for ROS_DISTRO={ros_distro} "
+            f"but status={mcap_status!r}: {mcap_detail}\n"
+        )
+        return 2
     return 0
 
 
