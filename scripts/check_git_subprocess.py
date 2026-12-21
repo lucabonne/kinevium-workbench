@@ -6,6 +6,8 @@ sources (``.ts``, ``.mjs``, ``.cjs``, ``.js``, ``.svelte``; ``node_modules``/``d
 ``child_process`` calls whose command is ``git``. Python scan excludes:
 - ``core/kinevium_core/kinevium_core/git_safe/wrapper.py``
 - any file under a ``test/`` directory
+- third-party or generated trees: ``node_modules``, ``dist``, ``build``, ``install``,
+  ``.venv``, ``.claude``
 """
 
 from __future__ import annotations
@@ -31,6 +33,9 @@ _OS_SUBPROCESS_ATTRS: frozenset[str] = frozenset({"system", "popen"})
 
 _JS_SUFFIXES: frozenset[str] = frozenset({".ts", ".mjs", ".cjs", ".js", ".svelte"})
 _JS_SKIP_DIRS: frozenset[str] = frozenset({"node_modules", "dist"})
+_PY_SKIP_DIRS: frozenset[str] = frozenset(
+    {"node_modules", "dist", "build", "install", ".venv", ".claude"}
+)
 _JS_CHILD_PROCESS_CALL_RE = re.compile(
     r"""\b(?P<fn>execFileSync|execFile|spawnSync|spawn|execSync|exec|fork)\s*"""
     r"""(?:<[^>()]*>)?\(\s*(?:\[\s*)?(?P<q>['"`])(?P<cmd>(?:(?!(?P=q)).)*)(?P=q)""",
@@ -263,7 +268,9 @@ def _is_excluded_path(path: Path, repo_root: Path) -> bool:
         rel = path
     if rel == _ALLOWED_WRAPPER_REL:
         return True
-    return "test" in rel.parts
+    # Third-party and generated trees (e.g. node-gyp's Python under app/node_modules after
+    # `pnpm install`) are not KINEVIUM code and must not fail the repository scan.
+    return "test" in rel.parts or bool(_PY_SKIP_DIRS & set(rel.parts))
 
 
 def scan_directory(target_dir: Path, repo_root: Path) -> list[str]:
