@@ -516,3 +516,20 @@ def test_config_added_after_construction_is_still_neutralised(tmp_path: Path) ->
     assert not marker_clean.exists()
     assert not marker_text.exists()
     assert _snapshot_tree(repo) == before
+
+
+def test_js_linter_flags_git_child_process_and_skips_node_modules(tmp_path: Path) -> None:
+    app = tmp_path / "app"
+    (app / "src").mkdir(parents=True)
+    (app / "node_modules" / "pkg").mkdir(parents=True)
+    (app / "src" / "bad.ts").write_text(
+        'import { spawn } from "node:child_process";\nspawn("git", ["status"]);\n',
+        encoding="utf-8",
+    )
+    (app / "src" / "bad2.mjs").write_text("execSync(`git log`);\n", encoding="utf-8")
+    (app / "src" / "good.ts").write_text('spawn("ls", ["-l"]);\n', encoding="utf-8")
+    (app / "node_modules" / "pkg" / "x.js").write_text('spawn("git");\n', encoding="utf-8")
+    violations = _linter_mod.scan_js_directory(app, tmp_path)
+    assert len(violations) == 2
+    assert any("bad.ts:2" in v for v in violations)
+    assert any("bad2.mjs:1" in v for v in violations)

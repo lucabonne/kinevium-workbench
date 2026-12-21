@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """AST-based linter forbidding direct Git subprocess calls outside git_safe (design §5.1.1).
 
-Scans Python sources under ``core/`` excluding:
+Scans Python sources under ``core/`` and ``scripts/`` and, under ``app/``, JavaScript/TypeScript
+sources (``.ts``, ``.mjs``, ``.cjs``, ``.js``, ``.svelte``; ``node_modules``/``dist`` skipped) for
+``child_process`` calls whose command is ``git``. Python scan excludes:
 - ``core/kinevium_core/kinevium_core/git_safe/wrapper.py``
 - any file under a ``test/`` directory
 """
@@ -26,6 +28,15 @@ _ASYNCIO_SUBPROCESS_ATTRS: frozenset[str] = frozenset(
     {"create_subprocess_exec", "create_subprocess_shell"}
 )
 _OS_SUBPROCESS_ATTRS: frozenset[str] = frozenset({"system", "popen"})
+
+_JS_SUFFIXES: frozenset[str] = frozenset({".ts", ".mjs", ".cjs", ".js", ".svelte"})
+_JS_SKIP_DIRS: frozenset[str] = frozenset({"node_modules", "dist"})
+_JS_CHILD_PROCESS_CALL_RE = re.compile(
+    r"""\b(?P<fn>execFileSync|execFile|spawnSync|spawn|execSync|exec|fork)\s*"""
+    r"""(?:<[^>()]*>)?\(\s*(?:\[\s*)?(?P<q>['"`])(?P<cmd>(?:(?!(?P=q)).)*)(?P=q)""",
+    re.DOTALL,
+)
+_JS_SHELL_FNS: frozenset[str] = frozenset({"exec", "execSync"})
 
 _ALLOWED_WRAPPER_REL = Path("core/kinevium_core/kinevium_core/git_safe/wrapper.py")
 
@@ -213,6 +224,38 @@ def scan_source(source: str, filename: str) -> list[str]:
     return visitor.violations
 
 
+def scan_js_source(source: str, filename: str) -> list[str]:
+    """Flag ``child_process`` calls (spawn/exec/execFile...) whose command is ``git``."""
+    violations: list[str] = []
+    for match in _JS_CHILD_PROCESS_CALL_RE.finditer(source):
+        fn = match.group("fn")
+        if _string_references_git(match.group("cmd"), is_shell=fn in _JS_SHELL_FNS):
+            lineno = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{filename}:{lineno}: forbidden direct Git child_process call via {fn} "
+                "(Git must go through the core HardenedGitReader)"
+            )
+    return violations
+
+
+def scan_js_directory(target_dir: Path, repo_root: Path) -> list[str]:
+    """Recursively scan JS/TS/Svelte files under ``target_dir``."""
+    violations: list[str] = []
+    if not target_dir.exists():
+        return violations
+    for path in sorted(target_dir.rglob("*")):
+        if path.suffix not in _JS_SUFFIXES or not path.is_file():
+            continue
+        if _JS_SKIP_DIRS & set(path.relative_to(target_dir).parts):
+            continue
+        try:
+            display = str(path.resolve().relative_to(repo_root.resolve()))
+        except ValueError:
+            display = str(path)
+        violations.extend(scan_js_source(path.read_text(encoding="utf-8"), display))
+    return violations
+
+
 def _is_excluded_path(path: Path, repo_root: Path) -> bool:
     try:
         rel = path.resolve().relative_to(repo_root.resolve())
@@ -244,15 +287,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point returning 0 when clean and 1 when violations are found."""
     repo_root = Path(__file__).resolve().parent.parent
     raw_args = list(sys.argv[1:] if argv is None else argv)
-    targets = [Path(arg) for arg in raw_args] if raw_args else [repo_root / "core"]
+    targets = (
+        [Path(arg) for arg in raw_args]
+        if raw_args
+        else [repo_root / "core", repo_root / "scripts", repo_root / "app"]
+    )
 
     violations: list[str] = []
     for target in targets:
         if target.is_file():
-            if not _is_excluded_path(target, repo_root):
-                violations.extend(scan_source(target.read_text(encoding="utf-8"), str(target)))
+            text = target.read_text(encoding="utf-8")
+            if target.suffix in _JS_SUFFIXES:
+                violations.extend(scan_js_source(text, str(target)))
+            elif not _is_excluded_path(target, repo_root):
+                violations.extend(scan_source(text, str(target)))
         else:
             violations.extend(scan_directory(target, repo_root))
+            violations.extend(scan_js_directory(target, repo_root))
 
     for violation in violations:
         print(violation, file=sys.stderr)
