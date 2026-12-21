@@ -52,15 +52,8 @@ jobs:
             --redact \
             --report-format json \
             --report-path "$RUNNER_TEMP/gitleaks-report.json"
-      - name: Check KINEVIUM credential leak rules (if present)
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -f scripts/check_credential_leaks.py ]; then
-            python3 scripts/check_credential_leaks.py
-          else
-            echo "Skipping scripts/check_credential_leaks.py (not present yet)."
-          fi
+      - name: Check KINEVIUM credential leak rules
+        run: python3 scripts/check_credential_leaks.py
       - name: Upload gitleaks report
         if: always()
         uses: actions/upload-artifact@v4
