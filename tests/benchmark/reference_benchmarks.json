@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "design_revision": "v0.12",
+  "design_revision": "v0.13",
   "created_date": "2026-12-21",
   "status": "target_unmeasured",
-  "disclaimer": "All numeric requirements in this file are proposed engineering targets from design v0.12 (§10.3, §14.1-§14.3, §15.5), NOT verified performance or compatibility claims. Do not advertise them as measured or guaranteed until validated on reference hardware in Phase 8.",
+  "disclaimer": "All numeric requirements in this file are proposed engineering targets from design v0.13 (§10.3, §14.1-§14.3, §15.5), NOT verified performance or compatibility claims. Do not advertise them as measured or guaranteed until validated on reference hardware in Phase 8.",
   "ci_policy": {
     "separate_from_unit_ci": true,
     "gate_fps_on_ci_virtual_gpus": false,

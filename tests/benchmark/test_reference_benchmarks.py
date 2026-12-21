@@ -1,6 +1,6 @@
 """Validate tests/benchmark/reference_benchmarks.json.
 
-The file holds proposed engineering targets (design v0.12). These tests make sure
+The file holds proposed engineering targets (design v0.13). These tests make sure
 it stays well formed and that nothing in it claims a measured result without
 evidence.
 """
