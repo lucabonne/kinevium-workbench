@@ -17,7 +17,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');
 
 const LOOPBACK_HOST = '127.0.0.1';
-const PROTOCOL_VERSION_MAJOR = '1';
+const PROTOCOL_VERSION = '1.0';
+const PROTOCOL_VERSION_MAJOR = PROTOCOL_VERSION.split('.')[0];
+const PROTOCOL_VERSION_MINOR = PROTOCOL_VERSION.split('.')[1];
 const MODEL_SCHEMA_VERSION = 1;
 const DEFAULT_READY_TIMEOUT_MS = 10_000;
 const DEFAULT_STOP_GRACE_MS = 1_500;
@@ -131,6 +133,7 @@ export class CoreManager extends EventEmitter {
 
   #state = 'offline';
   #activeMode = 'offline';
+  #compatMode = 'full';
   #protocolVersion = null;
   #schemaVersion = null;
   #capabilities = [];
@@ -161,6 +164,7 @@ export class CoreManager extends EventEmitter {
     return {
       state: this.#state,
       mode: this.#activeMode,
+      compatMode: this.#compatMode,
       protocolVersion: this.#protocolVersion,
       schemaVersion: this.#schemaVersion,
       capabilities: [...this.#capabilities],
@@ -424,7 +428,9 @@ export class CoreManager extends EventEmitter {
           ws.close(1000, 'stale');
           return;
         }
-        ws.send(JSON.stringify({ msg_type: 'auth', token }));
+        ws.send(
+          JSON.stringify({ msg_type: 'auth', token, client_protocol_version: PROTOCOL_VERSION }),
+        );
       });
 
       ws.addEventListener('message', (event) => {
@@ -447,9 +453,14 @@ export class CoreManager extends EventEmitter {
 
         if (msg?.msg_type === 'snapshot' && this.#state === 'connected') {
           resolveOnce();
+        } else if (msg?.msg_type === 'hello' && this.#state === 'disconnected') {
+          // Major protocol / schema mismatch: refuse immediately instead of waiting for a timeout.
+          rejectOnce(new Error(this.#lastError ?? 'Incompatible core protocol'));
         } else if (
           msg?.msg_type === 'error' &&
-          (msg.code === 'auth_failed' || msg.code === 'auth_timeout')
+          (msg.code === 'auth_failed' ||
+            msg.code === 'auth_timeout' ||
+            msg.code === 'protocol_incompatible')
         ) {
           rejectOnce(new Error(redactSecret(msg.message ?? 'Authentication failed', token)));
         }
@@ -489,7 +500,7 @@ export class CoreManager extends EventEmitter {
     switch (msg.msg_type) {
       case 'hello': {
         const peerVersion = String(msg.protocol_version ?? '');
-        const major = peerVersion.split('.')[0] ?? '';
+        const [major = '', minor = ''] = peerVersion.split('.');
         if (major !== PROTOCOL_VERSION_MAJOR || msg.schema_version !== MODEL_SCHEMA_VERSION) {
           this.#setDisconnected(
             `Incompatible core protocol ${peerVersion} / schema ${String(msg.schema_version)}`,
@@ -502,7 +513,12 @@ export class CoreManager extends EventEmitter {
         this.#capabilities = Array.isArray(msg.supported_capabilities)
           ? [...msg.supported_capabilities]
           : [];
-        this.#permissions = Array.isArray(msg.permissions) ? [...msg.permissions] : [];
+        // Same major, different minor (or core-declared read_only): read-only compatible subset.
+        this.#compatMode =
+          minor !== PROTOCOL_VERSION_MINOR || msg.compat_mode === 'read_only' ? 'read_only' : 'full';
+        this.#permissions = (Array.isArray(msg.permissions) ? msg.permissions : []).filter(
+          (perm) => this.#compatMode === 'full' || perm !== 'mutate',
+        );
         this.#liveActionsEnabled = false;
         this.#emitStatus();
         return msg;
@@ -534,7 +550,9 @@ export class CoreManager extends EventEmitter {
         this.#lastError = null;
         this.#state = 'connected';
         this.#liveActionsEnabled =
-          this.#activeMode !== 'offline' && this.#permissions.includes('mutate');
+          this.#compatMode === 'full' &&
+          this.#activeMode !== 'offline' &&
+          this.#permissions.includes('mutate');
         this.#emitStatus();
         return msg;
       }
@@ -598,7 +616,11 @@ export class CoreManager extends EventEmitter {
           message: redactSecret(msg.message ?? '', token),
         };
         this.#lastError = `${sanitized.code}: ${sanitized.message}`;
-        if (sanitized.code === 'auth_failed' || sanitized.code === 'auth_timeout') {
+        if (
+          sanitized.code === 'auth_failed' ||
+          sanitized.code === 'auth_timeout' ||
+          sanitized.code === 'protocol_incompatible'
+        ) {
           this.#setDisconnected(this.#lastError);
         } else {
           this.#emitStatus();

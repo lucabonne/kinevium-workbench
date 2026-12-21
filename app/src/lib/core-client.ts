@@ -65,9 +65,24 @@ export interface ModelSummary {
   unresolvedAssocCount: number;
 }
 
+/**
+ * Negotiated protocol compatibility (design §12, D46/D70).
+ * - `full`: same major and minor protocol version.
+ * - `read_only`: same major, different minor. Connected in the compatible read-only subset:
+ *   hello, snapshot, delta, ack and error are consumed, and only `auth`, `ping`,
+ *   `request_snapshot` and `select_scope` may be sent. Mutating commands are disabled
+ *   client-side (`isCommandAllowed`) and refused core-side (`read_only_mode`).
+ * A different major is refused (`handleHello` returns `ok: false`).
+ */
+export type CompatMode = 'full' | 'read_only';
+
+/** Commands that mutate state; refused in `read_only` compat mode. Mirrors core MUTATING_COMMANDS. */
+export const MUTATING_COMMANDS: ReadonlySet<string> = new Set(['request_ai_task']);
+
 export interface CoreClientSnapshot {
   state: ConnectionState;
   mode: string;
+  compatMode: CompatMode;
   protocolVersion: string | null;
   schemaVersion: number | null;
   capabilities: string[];
@@ -137,6 +152,22 @@ function majorVersion(version: string): string {
   return major ?? '';
 }
 
+function minorVersion(version: string): string {
+  const [, minor] = version.split('.');
+  return minor ?? '';
+}
+
+/** Negotiate compat mode for a peer version; `null` means refuse (major mismatch or malformed). */
+export function negotiateCompatMode(peerVersion: string): CompatMode | null {
+  if (!/^\d+\.\d+(\.\d+)*$/.test(peerVersion)) {
+    return null;
+  }
+  if (majorVersion(peerVersion) !== majorVersion(PROTOCOL_VERSION)) {
+    return null;
+  }
+  return minorVersion(peerVersion) === minorVersion(PROTOCOL_VERSION) ? 'full' : 'read_only';
+}
+
 function deepClone<T>(value: T): T {
   return structuredClone(value);
 }
@@ -181,6 +212,7 @@ export function summarizeModel(model: SystemModel | null): ModelSummary | null {
 export class CoreClient {
   private state: ConnectionState = 'offline';
   private mode = 'offline';
+  private compatMode: CompatMode = 'full';
   private protocolVersion: string | null = null;
   private schemaVersion: number | null = null;
   private capabilities: string[] = [];
@@ -264,7 +296,8 @@ export class CoreClient {
   handleHello(msg: HelloMessage): HandleHelloOutcome {
     const peerVersion = msg.protocol_version ?? '';
     const peerSchema = msg.schema_version;
-    if (majorVersion(peerVersion) !== majorVersion(PROTOCOL_VERSION)) {
+    const negotiated = negotiateCompatMode(peerVersion);
+    if (negotiated === null) {
       const reason = `incompatible protocol_version ${peerVersion || '(missing)'}; expected ${PROTOCOL_VERSION} major`;
       this.markDisconnected(reason);
       return { ok: false, reason };
@@ -277,8 +310,12 @@ export class CoreClient {
     this.protocolVersion = peerVersion;
     this.schemaVersion = peerSchema;
     this.mode = msg.mode ?? 'offline';
+    // Either side can force the read-only subset; never upgrade beyond what the core granted.
+    this.compatMode = negotiated === 'read_only' || msg.compat_mode === 'read_only' ? 'read_only' : 'full';
     this.capabilities = [...(msg.supported_capabilities ?? [])];
-    this.permissions = [...(msg.permissions ?? [])];
+    this.permissions = (msg.permissions ?? []).filter(
+      (perm) => this.compatMode === 'full' || perm !== 'mutate',
+    );
     this.liveActionsEnabled = false;
     this.lastError = null;
     return { ok: true };
@@ -424,6 +461,7 @@ export class CoreClient {
   hydrateFromStatus(status: SafeCoreStatus): void {
     this.state = status.state;
     this.mode = status.mode;
+    this.compatMode = status.compatMode ?? 'full';
     this.protocolVersion = status.protocolVersion;
     this.schemaVersion = status.schemaVersion;
     this.capabilities = [...status.capabilities];
@@ -443,6 +481,7 @@ export class CoreClient {
     return {
       state: this.state,
       mode: this.mode,
+      compatMode: this.compatMode,
       protocolVersion: this.protocolVersion,
       schemaVersion: this.schemaVersion,
       capabilities: [...this.capabilities],
@@ -459,9 +498,15 @@ export class CoreClient {
     };
   }
 
+  /** Whether a command may be sent in the negotiated mode (mutating commands need `full`). */
+  isCommandAllowed(msgType: AppToCoreMessage['msg_type']): boolean {
+    return this.compatMode === 'full' || !MUTATING_COMMANDS.has(msgType);
+  }
+
   private computeLiveActionsEnabled(): boolean {
     return (
       this.state === 'connected' &&
+      this.compatMode === 'full' &&
       !this.stale &&
       this.mode !== 'offline' &&
       this.permissions.includes('mutate')

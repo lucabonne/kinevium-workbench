@@ -432,3 +432,145 @@ describe('CoreManager integration with kinevium-core --serve', () => {
     assert.match(status.lastError ?? '', /non-loopback/i);
   });
 });
+
+function helloFor(version, extra = {}) {
+  return {
+    msg_type: 'hello',
+    protocol_version: version,
+    schema_version: 1,
+    mode: 'local',
+    supported_capabilities: ['snapshot.v1', 'delta.v1'],
+    permissions: ['read', 'mutate'],
+    ...extra,
+  };
+}
+
+describe('Version negotiation and mixed-version read-only fallback (design §12, D46/D70)', () => {
+  it('same major + same minor connects in full mode and may enable live actions', () => {
+    const client = new CoreClient();
+    assert.equal(client.handleHello(helloFor('1.0')).ok, true);
+    client.applySnapshot({ msg_type: 'snapshot', stream_id: 's-full', seq: 1, model: makeModel(1) });
+    const snap = client.getSnapshot();
+    assert.equal(snap.compatMode, 'full');
+    assert.equal(snap.liveActionsEnabled, true);
+    assert.equal(client.isCommandAllowed('request_ai_task'), true);
+  });
+
+  it('same major + different minor connects read-only: no mutate permission, mutating commands disabled', () => {
+    const client = new CoreClient();
+    const res = client.handleHello(helloFor('1.7'));
+    assert.equal(res.ok, true);
+    client.applySnapshot({ msg_type: 'snapshot', stream_id: 's-ro', seq: 1, model: makeModel(1) });
+    const snap = client.getSnapshot();
+    assert.equal(snap.state, 'connected');
+    assert.equal(snap.compatMode, 'read_only');
+    assert.equal(snap.liveActionsEnabled, false);
+    assert.deepEqual(snap.permissions, ['read']);
+    assert.equal(client.isCommandAllowed('request_ai_task'), false);
+    for (const allowed of ['ping', 'request_snapshot', 'select_scope', 'auth']) {
+      assert.equal(client.isCommandAllowed(allowed), true, allowed);
+    }
+  });
+
+  it('honours a core-declared read_only compat_mode even when versions match', () => {
+    const client = new CoreClient();
+    client.handleHello(helloFor('1.0', { compat_mode: 'read_only' }));
+    assert.equal(client.getSnapshot().compatMode, 'read_only');
+    assert.equal(client.getSnapshot().liveActionsEnabled, false);
+  });
+
+  it('different major is refused with a clear disconnected status', () => {
+    const client = new CoreClient();
+    const res = client.handleHello(helloFor('2.0'));
+    assert.equal(res.ok, false);
+    assert.match(res.reason, /incompatible protocol_version 2\.0/);
+    const snap = client.getSnapshot();
+    assert.equal(snap.state, 'disconnected');
+    assert.equal(snap.liveActionsEnabled, false);
+    assert.match(snap.lastError ?? '', /incompatible protocol_version/);
+  });
+
+  it('malformed or missing version is refused', () => {
+    for (const bad of ['', 'garbage', '1']) {
+      const client = new CoreClient();
+      assert.equal(client.handleHello(helloFor(bad)).ok, false, bad);
+    }
+  });
+});
+
+describe('CoreManager mixed-version handling (fake WebSocket)', () => {
+  function fakeWebSocketFor(hello) {
+    return class FakeWebSocket {
+      static sent = [];
+      readyState = 0;
+      #listeners = new Map();
+      constructor() {
+        queueMicrotask(() => {
+          this.readyState = 1;
+          this.#emit('open', {});
+        });
+      }
+      addEventListener(type, fn) {
+        this.#listeners.set(type, [...(this.#listeners.get(type) ?? []), fn]);
+      }
+      #emit(type, event) {
+        for (const fn of this.#listeners.get(type) ?? []) fn(event);
+      }
+      send(raw) {
+        const msg = JSON.parse(raw);
+        FakeWebSocket.sent.push(msg);
+        if (msg.msg_type !== 'auth') return;
+        queueMicrotask(() => {
+          this.#emit('message', { data: JSON.stringify(hello) });
+          if (hello.protocol_version.startsWith('1.')) {
+            this.#emit('message', {
+              data: JSON.stringify({
+                msg_type: 'snapshot',
+                stream_id: 'fake-stream',
+                seq: 1,
+                model: makeModel(1),
+              }),
+            });
+          }
+        });
+      }
+      close() {
+        this.readyState = 3;
+      }
+    };
+  }
+
+  it('sends its protocol version in auth and connects read-only on minor mismatch', async () => {
+    const WebSocketImpl = fakeWebSocketFor(helloFor('1.9', { compat_mode: 'read_only' }));
+    const manager = new CoreManager({
+      WebSocketImpl,
+      externalEndpoint: { host: '127.0.0.1', port: 65000, token: crypto.randomBytes(24).toString('base64url') },
+    });
+    try {
+      const status = await manager.start();
+      assert.equal(WebSocketImpl.sent[0].client_protocol_version, '1.0');
+      assert.equal(status.state, 'connected');
+      assert.equal(status.compatMode, 'read_only');
+      assert.equal(status.liveActionsEnabled, false);
+      assert.deepEqual(status.permissions, ['read']);
+    } finally {
+      await manager.stop();
+    }
+  });
+
+  it('refuses a major mismatch with a clear status', async () => {
+    const WebSocketImpl = fakeWebSocketFor(helloFor('2.0'));
+    const manager = new CoreManager({
+      WebSocketImpl,
+      externalEndpoint: { host: '127.0.0.1', port: 65000, token: crypto.randomBytes(24).toString('base64url') },
+    });
+    try {
+      const status = await manager.start();
+      assert.equal(status.state, 'disconnected');
+      assert.equal(status.model, null);
+      assert.match(status.lastError ?? '', /Incompatible core protocol 2\.0/);
+    } finally {
+      await manager.stop();
+    }
+  });
+});
