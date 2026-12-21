@@ -1,0 +1,401 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly Monday 04:17 UTC
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  SYFT_VERSION: "1.58.0"
+  SYFT_SHA256: "8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8"
+
+jobs:
+  secrets:
+    name: Secret scanning
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download pinned gitleaks CLI (SHA-256 verified)
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/gitleaks.tar.gz"
+          url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$archive" "$url"
+          echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Run gitleaks (redacted output)
+        shell: bash
+        run: |
+          set -euo pipefail
+          gitleaks version
+          gitleaks detect \
+            --source . \
+            --log-opts=HEAD \
+            --redact \
+            --report-format json \
+            --report-path "$RUNNER_TEMP/gitleaks-report.json"
+      - name: Check KINEVIUM credential leak rules (if present)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f scripts/check_credential_leaks.py ]; then
+            python3 scripts/check_credential_leaks.py
+          else
+            echo "Skipping scripts/check_credential_leaks.py (not present yet)."
+          fi
+      - name: Upload gitleaks report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-report
+          path: ${{ runner.temp }}/gitleaks-report.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  python-deps:
+    name: Python vuln + licence scan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.10"
+      - name: Sync locked dev and compat environments
+        run: uv sync --all-groups --locked
+      - name: Export locked requirements
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv export --format requirements-txt --no-hashes --only-group dev --frozen \
+            -o "$RUNNER_TEMP/requirements-dev.txt"
+          uv export --format requirements-txt --no-hashes --only-group compat --frozen \
+            -o "$RUNNER_TEMP/requirements-compat.txt"
+          uv export --format requirements-txt --no-hashes --all-groups --frozen \
+            -o "$RUNNER_TEMP/requirements-all.txt"
+      - name: Run pip-audit vulnerability scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          audit_out="$RUNNER_TEMP/pip-audit-python.json"
+          audit_exit=0
+          uvx pip-audit \
+            -r "$RUNNER_TEMP/requirements-all.txt" \
+            --desc \
+            --strict \
+            --format json \
+            --output "$audit_out" || audit_exit=$?
+          AUDIT_EXIT="$audit_exit" python3 - <<'EOF'
+          import json
+          import os
+          from pathlib import Path
+
+          audit_path = Path(os.environ["RUNNER_TEMP"], "pip-audit-python.json")
+          summary = ["### Python dependency audit (`pip-audit`)"]
+          if audit_path.exists():
+              data = json.loads(audit_path.read_text())
+              deps = data.get("dependencies", [])
+              vulns = [(d["name"], d["version"], v["id"]) for d in deps for v in d.get("vulns", [])]
+              summary.append(f"- Audited packages: {len(deps)}")
+              summary.append(f"- Vulnerabilities found: {len(vulns)}")
+              for name, version, vid in vulns:
+                  summary.append(f"  - `{name}=={version}`: {vid}")
+          else:
+              summary.append(f"- Report file missing (exit code {os.environ['AUDIT_EXIT']})")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write("\n".join(summary) + "\n")
+          EOF
+          exit "$audit_exit"
+      - name: Generate Python licence inventory and check MIT compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          py_exe="$(uv run --locked python -c 'import sys; print(sys.executable)')"
+          lic_out="$RUNNER_TEMP/python-licenses.json"
+          uvx pip-licenses --from=mixed --python="$py_exe" --format=json > "$lic_out"
+          python3 - <<'EOF'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          rows = json.loads(Path(os.environ["RUNNER_TEMP"], "python-licenses.json").read_text())
+          # Strong copyleft licences incompatible with MIT redistribution.
+          blocked_re = re.compile(r"\b(A?GPL|SSPL|EUPL|CPAL|OSL)\b", re.IGNORECASE)
+          # Weak copyleft or broad metadata tokens requiring review/notice.
+          review_re = re.compile(r"\b(LGPL|MPL|EPL|CDDL|any-OSI|UNKNOWN)\b", re.IGNORECASE)
+          # Verified dual-licensed permissive packages: apsw is zlib OR any OSI-approved license.
+          reviewed_ok = {"apsw"}
+          # MPL-2.0 dev-only linter dependency (mypy -> pathspec), used unmodified.
+          reviewed_dev_notice = {"pathspec"}
+
+          blocked = []
+          review = []
+          for row in rows:
+              name = row.get("Name", "")
+              version = row.get("Version", "")
+              lic = row.get("License", "") or "UNKNOWN"
+              if blocked_re.search(lic):
+                  blocked.append((name, version, lic))
+              elif review_re.search(lic):
+                  if name.lower() in reviewed_ok:
+                      note = "verified zlib / any-OSI"
+                  elif name.lower() in reviewed_dev_notice:
+                      note = "dev-only unmodified MPL-2.0"
+                  else:
+                      note = "needs manual licence review"
+                  review.append((name, version, lic, note))
+
+          lines = [
+              "### Python licence scan (`pip-licenses`)",
+              f"- Packages scanned: {len(rows)}",
+              f"- Strong copyleft violations: {len(blocked)}",
+          ]
+          for name, version, lic in blocked:
+              lines.append(f"  - BLOCKED `{name}=={version}`: `{lic}`")
+          if review:
+              lines.append("- Review/notice entries:")
+              for name, version, lic, note in review:
+                  lines.append(f"  - `{name}=={version}`: `{lic}` ({note})")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write("\n".join(lines) + "\n")
+
+          if blocked:
+              raise SystemExit(f"Incompatible strong-copyleft Python licences found: {blocked}")
+          EOF
+      - name: Upload Python security reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-security-reports
+          path: |
+            ${{ runner.temp }}/pip-audit-python.json
+            ${{ runner.temp }}/python-licenses.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  app-deps:
+    name: App npm vuln + licence scan
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install lockfile dependencies (scripts disabled)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Run pnpm audit (report-only during Phase 0 Dependabot remediation)
+        shell: bash
+        run: |
+          set -euo pipefail
+          audit_out="$RUNNER_TEMP/pnpm-audit.json"
+          # Pre-existing devDependency advisories on main are tracked by Dependabot PRs.
+          # Keep this step reporting the full JSON artifact and summary counts without
+          # blocking unrelated Phase 0 PRs until those upgrades land.
+          audit_exit=0
+          pnpm audit --json > "$audit_out" || audit_exit=$?
+          AUDIT_EXIT="$audit_exit" AUDIT_FILE="$audit_out" node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(process.env.AUDIT_FILE, "utf8"));
+            const counts = (data.metadata && data.metadata.vulnerabilities) || {};
+            const total = Object.values(counts).reduce((a, b) => a + b, 0);
+            const lines = [
+              "### App npm audit (`pnpm audit` — report-only in Phase 0)",
+              `- Exit code: ${process.env.AUDIT_EXIT}`,
+              `- Advisories: critical=${counts.critical || 0}, high=${counts.high || 0}, moderate=${counts.moderate || 0}, low=${counts.low || 0}, info=${counts.info || 0} (total=${total})`,
+              "- Status: Non-blocking until pre-existing devDependency alerts tracked by Dependabot are remediated.",
+            ];
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          '
+      - name: Generate deterministic npm licence inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          lic_out="$RUNNER_TEMP/app-licenses.json"
+          LIC_OUT="$lic_out" node - <<'EOF'
+          const fs = require("node:fs");
+          const path = require("node:path");
+
+          const pnpmDir = path.resolve("node_modules", ".pnpm");
+          const seen = new Map();
+
+          function readPkg(pkgJsonPath) {
+            const pkg = JSON.parse(fs.readFileSync(pkgJsonPath, "utf8"));
+            if (!pkg.name || !pkg.version) return;
+            const key = `${pkg.name}@${pkg.version}`;
+            if (seen.has(key)) return;
+            let license = "UNKNOWN";
+            if (typeof pkg.license === "string" && pkg.license.trim()) {
+              license = pkg.license.trim();
+            } else if (pkg.license && typeof pkg.license.type === "string") {
+              license = pkg.license.type.trim();
+            } else if (Array.isArray(pkg.licenses) && pkg.licenses.length > 0) {
+              license = pkg.licenses
+                .map((entry) => (typeof entry === "string" ? entry : entry.type || "UNKNOWN"))
+                .join(" OR ");
+            }
+            seen.set(key, { name: pkg.name, version: pkg.version, license });
+          }
+
+          if (fs.existsSync(pnpmDir)) {
+            for (const entry of fs.readdirSync(pnpmDir, { withFileTypes: true })) {
+              if (!entry.isDirectory()) continue;
+              const nm = path.join(pnpmDir, entry.name, "node_modules");
+              if (!fs.existsSync(nm)) continue;
+              for (const mod of fs.readdirSync(nm, { withFileTypes: true })) {
+                if (!mod.isDirectory() && !mod.isSymbolicLink()) continue;
+                const modPath = path.join(nm, mod.name);
+                // Skip symlinks pointing to peer packages (handled in their own .pnpm entry).
+                if (fs.lstatSync(modPath).isSymbolicLink()) continue;
+                if (mod.name.startsWith("@")) {
+                  for (const scoped of fs.readdirSync(modPath, { withFileTypes: true })) {
+                    const scopedPath = path.join(modPath, scoped.name);
+                    if (fs.lstatSync(scopedPath).isSymbolicLink()) continue;
+                    const pj = path.join(scopedPath, "package.json");
+                    if (fs.existsSync(pj)) readPkg(pj);
+                  }
+                } else {
+                  const pj = path.join(modPath, "package.json");
+                  if (fs.existsSync(pj)) readPkg(pj);
+                }
+              }
+            }
+          }
+
+          const inventory = Array.from(seen.values()).sort((a, b) =>
+            a.name === b.name ? a.version.localeCompare(b.version) : a.name.localeCompare(b.name),
+          );
+          fs.writeFileSync(process.env.LIC_OUT, JSON.stringify(inventory, null, 2) + "\n");
+
+          const appPkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          const runtimeNames = new Set(Object.keys(appPkg.dependencies || {}));
+          const blockedRe = /\b(A?GPL|SSPL|EUPL|CPAL|OSL)\b/i;
+          const copyleftRuntime = inventory.filter(
+            (p) => runtimeNames.has(p.name) && blockedRe.test(p.license),
+          );
+          const copyleftDev = inventory.filter(
+            (p) => !runtimeNames.has(p.name) && blockedRe.test(p.license),
+          );
+          const unknown = inventory.filter((p) => p.license === "UNKNOWN");
+
+          const lines = [
+            "### App npm licence scan",
+            `- Packages scanned: ${inventory.length}`,
+            `- Runtime strong-copyleft violations: ${copyleftRuntime.length}`,
+            `- Dev/transitive strong-copyleft flags (review before bundling): ${copyleftDev.length}`,
+            `- Unknown licence entries: ${unknown.length}`,
+          ];
+          for (const p of copyleftDev.slice(0, 20)) {
+            lines.push(`  - DEV FLAG \`${p.name}@${p.version}\`: \`${p.license}\``);
+          }
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+
+          if (copyleftRuntime.length > 0) {
+            console.error("Incompatible runtime copyleft licences:", copyleftRuntime);
+            process.exit(1);
+          }
+          EOF
+      - name: Upload app security reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-security-reports
+          path: |
+            ${{ runner.temp }}/pnpm-audit.json
+            ${{ runner.temp }}/app-licenses.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  sbom:
+    name: SBOM generation (CycloneDX)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.10"
+      - name: Download pinned syft CLI (SHA-256 verified)
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/syft.tar.gz"
+          url="https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$archive" "$url"
+          echo "${SYFT_SHA256}  ${archive}" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/bin" syft
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Generate Python CycloneDX SBOM from uv.lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv export --format requirements-txt --no-hashes --all-groups --frozen \
+            -o "$RUNNER_TEMP/requirements-sbom.txt"
+          uvx --from cyclonedx-bom cyclonedx-py requirements \
+            "$RUNNER_TEMP/requirements-sbom.txt" \
+            --output-format JSON \
+            -o "$RUNNER_TEMP/sbom-python.cdx.json"
+          python3 -c '
+          import json, os
+          d = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "sbom-python.cdx.json")))
+          assert d.get("bomFormat") == "CycloneDX" and len(d.get("components", [])) > 0
+          print("Python SBOM components:", len(d["components"]))
+          '
+      - name: Generate app CycloneDX SBOM from pnpm-lock.yaml
+        shell: bash
+        run: |
+          set -euo pipefail
+          syft scan file:app/pnpm-lock.yaml \
+            -o "cyclonedx-json=$RUNNER_TEMP/sbom-app.cdx.json" \
+            -q
+          python3 -c '
+          import json, os
+          d = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "sbom-app.cdx.json")))
+          assert d.get("bomFormat") == "CycloneDX" and len(d.get("components", [])) > 0
+          print("App SBOM components:", len(d["components"]))
+          '
+      - name: Upload CycloneDX SBOM artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: |
+            ${{ runner.temp }}/sbom-python.cdx.json
+            ${{ runner.temp }}/sbom-app.cdx.json
+          retention-days: 30
+          if-no-files-found: error
+
+  security-ok:
+    name: security-ok
+    if: always()
+    needs: [secrets, python-deps, app-deps, sbom]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Summarize security jobs
+        run: |
+          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "A security job failed or was cancelled." && exit 1
+          fi
+          echo "All security jobs succeeded."

@@ -22,11 +22,41 @@ jobs:
         with:
           python-version: "3.10"
       - name: Install dev tools
+        run: uv sync --group dev --locked
+      - name: Ruff lint
+        run: uv run --locked ruff check .
+      - name: Ruff format check
+        run: uv run --locked ruff format --check .
+      - name: Mypy strict check
+        run: uv run --locked mypy core/kinevium_core/kinevium_core core/kinevium_agent/kinevium_agent
+      - name: Check hardened Git subprocess policy (D59)
         run: |
-          if [ -f uv.lock ]; then uv sync --group dev --locked; else uv sync --group dev; fi
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run mypy core/kinevium_core/kinevium_core core/kinevium_agent/kinevium_agent
+          if [ -f scripts/check_git_subprocess.py ]; then
+            uv run --locked python scripts/check_git_subprocess.py
+          else
+            echo "Skipping scripts/check_git_subprocess.py (not present yet)."
+          fi
+      - name: Check agent apt-only import policy (D30)
+        run: |
+          if [ -f scripts/check_agent_imports.py ]; then
+            uv run --locked python scripts/check_agent_imports.py
+          else
+            echo "Skipping scripts/check_agent_imports.py (not present yet)."
+          fi
+      - name: Check protocol schema and TypeScript drift
+        run: |
+          if [ -f scripts/generate_protocol.py ]; then
+            uv run --locked python scripts/generate_protocol.py --check
+          else
+            echo "Skipping scripts/generate_protocol.py --check (not present yet)."
+          fi
+      - name: Check KINEVIUM credential leak rules
+        run: |
+          if [ -f scripts/check_credential_leaks.py ]; then
+            uv run --locked python scripts/check_credential_leaks.py
+          else
+            echo "Skipping scripts/check_credential_leaks.py (not present yet)."
+          fi
 
   core:
     name: core (${{ matrix.distro }}, ${{ matrix.os }})
@@ -44,16 +74,116 @@ jobs:
       - uses: ros-tooling/setup-ros@v0.7
         with:
           required-ros-distributions: ${{ matrix.distro }}
-      - name: Agent apt dependencies
-        run: sudo apt-get update && sudo apt-get install -y python3-pytest python3-websockets python3-cryptography
-      - name: Build and test
+      - name: Install uv for core venv
+        uses: astral-sh/setup-uv@v7
+      - name: Install apt dependencies
+        shell: bash
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt_pkgs=(
+            python3-pytest
+            python3-websockets
+            python3-cryptography
+            bubblewrap
+            python3-yaml
+          )
+          if [ "${{ matrix.distro }}" = "humble" ]; then
+            apt_pkgs+=(ros-humble-rosbag2-storage-mcap)
+          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "${apt_pkgs[@]}"
+      - name: Build and test kinevium_agent in bare system Python (D30)
         shell: bash
         run: |
+          set -euo pipefail
+          unset VIRTUAL_ENV
+          echo "Using bare system Python: $(/usr/bin/python3 --version)"
+          dpkg-query -W -f='${Package} ${Version}\n' \
+            python3-pytest python3-websockets python3-cryptography bubblewrap python3-yaml
           source /opt/ros/${{ matrix.distro }}/setup.bash
-          colcon build --base-paths core
+          PATH="/usr/bin:/bin:/usr/sbin:/sbin:${PATH}" \
+            colcon build --base-paths core/kinevium_agent
           source install/setup.bash
-          colcon test --base-paths core --event-handlers console_direct+
+          PATH="/usr/bin:/bin:/usr/sbin:/sbin:${PATH}" \
+            colcon test --packages-select kinevium_agent --event-handlers console_direct+
           colcon test-result --verbose
+      - name: Build mixed_robot_ws fixture (if present)
+        id: fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -d examples/mixed_robot_ws/src ] && \
+             [ -n "$(find examples/mixed_robot_ws/src -name package.xml -print -quit)" ]; then
+            source /opt/ros/${{ matrix.distro }}/setup.bash
+            colcon build \
+              --base-paths examples/mixed_robot_ws/src \
+              --build-base build_examples \
+              --install-base install_examples \
+              --log-base log_examples
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping examples/mixed_robot_ws/src (no package.xml files yet)."
+            echo "built=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build and test kinevium_core in --system-site-packages venv
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Ubuntu apt ships python3-pydantic v1.10.14 on Jammy; a --system-site-packages
+          # venv keeps system rclpy/launch/mixed_robot_interfaces while installing locked
+          # Pydantic v2 and test dependencies from uv.lock.
+          uv venv --system-site-packages --python /usr/bin/python3 .core-venv
+          uv export --format requirements-txt --only-group dev --frozen --no-hashes \
+            -o "$RUNNER_TEMP/kinevium-core-dev.txt"
+          uv export --format requirements-txt --only-group compat --frozen --no-hashes \
+            -o "$RUNNER_TEMP/kinevium-core-compat.txt"
+          uv pip install --python .core-venv/bin/python \
+            -r "$RUNNER_TEMP/kinevium-core-dev.txt" \
+            -r "$RUNNER_TEMP/kinevium-core-compat.txt"
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          colcon build --base-paths core/kinevium_core
+          source install/setup.bash
+          if [ "${{ steps.fixture.outputs.built }}" = "true" ]; then
+            source install_examples/setup.bash
+          fi
+          .core-venv/bin/python - <<'EOF'
+          import pydantic
+          import rclpy  # noqa: F401
+
+          major = int(pydantic.__version__.split(".", 1)[0])
+          assert major >= 2, f"Expected pydantic>=2, got {pydantic.__version__}"
+          print(f"Verified pydantic {pydantic.__version__} alongside rclpy")
+          EOF
+          PYTHONPATH="${PWD}/core/kinevium_core:${PYTHONPATH:-}" \
+            .core-venv/bin/python -m pytest core/kinevium_core/test -v
+      - name: Run compatibility probe (if present)
+        id: probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f scripts/probe_compat.sh ]; then
+            source /opt/ros/${{ matrix.distro }}/setup.bash
+            if [ "${{ steps.fixture.outputs.built }}" = "true" ]; then
+              source install_examples/setup.bash
+            fi
+            out="$RUNNER_TEMP/compat-probe-${{ matrix.distro }}-${{ matrix.os }}.json"
+            bash scripts/probe_compat.sh > "$out"
+            /usr/bin/python3 -m json.tool "$out" > /dev/null
+            echo "generated=true" >> "$GITHUB_OUTPUT"
+            echo "path=$out" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping scripts/probe_compat.sh (not present yet)."
+            echo "generated=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Upload compatibility probe artifact
+        if: always() && steps.probe.outputs.generated == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: compat-probe-${{ matrix.distro }}-${{ matrix.os }}
+          path: ${{ steps.probe.outputs.path }}
+          retention-days: 30
+          if-no-files-found: error
 
   app:
     name: app
@@ -70,10 +200,22 @@ jobs:
         with:
           node-version: 22
       - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Type and Svelte check
+        run: pnpm check
+      - name: Build
+        run: pnpm build
+      - name: Node tests (if present)
+        shell: bash
         run: |
-          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
-      - run: pnpm check
-      - run: pnpm build
+          set -euo pipefail
+          shopt -s nullglob
+          tests=(test/*.test.mjs)
+          if [ "${#tests[@]}" -gt 0 ]; then
+            node --test "${tests[@]}"
+          else
+            echo "Skipping Node tests (no app/test/*.test.mjs files yet)."
+          fi
 
   ci-ok:
     name: ci-ok
