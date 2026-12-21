@@ -6,8 +6,32 @@
   },
   "status": {
     "core": "Core",
-    "not-started": "not started",
+    "offline": "offline",
     "connecting": "connecting…",
-    "connected": "connected"
+    "connected": "connected",
+    "connectedOffline": "connected (offline synthetic demo)",
+    "disconnected": "disconnected (stale)",
+    "resynchronising": "resynchronising…",
+    "staleBadge": "Stale view — live actions disabled",
+    "readOnlyBadge": "Offline demo — read-only inspection",
+    "liveEnabledBadge": "Live actions enabled"
+  },
+  "actions": {
+    "reconnect": "Reconnect",
+    "openOfflineDemo": "Open offline demo"
+  },
+  "graph": {
+    "heading": "Synthetic ROS 2 graph",
+    "nodes": "Runtime nodes",
+    "sources": "Source revisions",
+    "topics": "Topics",
+    "issues": "Issues",
+    "target": "Target",
+    "trust": "Workspace trust",
+    "stream": "Stream sequence",
+    "empty": "No snapshot loaded yet. Open the offline synthetic demo or reconnect to kinevium-core.",
+    "topicsHeading": "Topics",
+    "issuesHeading": "Health checks",
+    "conflictTag": "type conflict"
   }
 }
