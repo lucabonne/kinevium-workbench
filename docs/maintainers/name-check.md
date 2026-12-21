@@ -26,7 +26,7 @@ Required by design §18.1 (v0.13). Tick an item only when the search was perform
 
 - [ ] Re-check `KINEVIA` (the 21 Dec 2026 page showed no rows and may not have finished loading).
 - [ ] Re-check `KINEVIO` (same).
-- [ ] Search `KINEVIUM ROBOTICS`.
+- [x] Search `KINEVIUM ROBOTICS`: no marks found (reported by Luca Bonetti, 21 Dec 2026). Scope and TMview result link still to be recorded.
 - [ ] Search similar spellings of `KINEVIUM`.
 - [ ] Cover the **EU** and **Italy** territories.
 - [ ] Cover **Nice classes 9 and 42**.
@@ -36,7 +36,7 @@ Required by design §18.1 (v0.13). Tick an item only when the search was perform
 
 | Date | Query | Scope | Result links | Potentially conflicting marks | Reviewer | Decision |
 |---|---|---|---|---|---|---|
-| | | | | | | |
+| 2026-12-21 | `KINEVIUM ROBOTICS` | TMview (territories and classes not recorded) | not recorded | None found | Luca Bonetti | No conflict found for this query |
 
 ## Pending: before the 1.0 release
 
