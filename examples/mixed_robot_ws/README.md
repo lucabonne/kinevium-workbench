@@ -87,3 +87,24 @@ ROS_DOMAIN_ID=12 ros2 run mixed_robot_py camera_publisher
 ```bash
 python3 -m pytest core/kinevium_core/test/test_fixture_structure.py
 ```
+
+## Seeded fixture manifest (P0-03, E03)
+
+`fixture_manifest.json` is a canonical, reproducible description of the fixture:
+packages, interface and launch file hashes, the nested cross-format launch include
+tree, the expected graph, and every deliberate fault with its expected observations.
+It is derived from the committed sources plus a seed (default `20261221`) and contains
+no timestamps, PIDs or absolute paths, so the same seed always yields byte-identical output.
+
+```bash
+# Regenerate (run from the repository root)
+PYTHONPATH=core/kinevium_core python3 -m kinevium_core.fixture_manifest \
+  --seed 20261221 --output examples/mixed_robot_ws/fixture_manifest.json
+
+# Drift check (exit 1 if the committed file is stale)
+PYTHONPATH=core/kinevium_core python3 -m kinevium_core.fixture_manifest \
+  --output examples/mixed_robot_ws/fixture_manifest.json --check
+```
+
+Any change to a fixture source file or `expected_observations.yaml` requires regenerating
+the manifest; `core/kinevium_core/test/test_fixture_manifest.py` fails on drift.
