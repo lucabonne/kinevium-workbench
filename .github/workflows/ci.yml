@@ -29,6 +29,13 @@ jobs:
         run: uv run --locked ruff format --check .
       - name: Mypy strict check
         run: uv run --locked mypy core/kinevium_core/kinevium_core core/kinevium_agent/kinevium_agent
+      - name: Validate reference benchmark definitions
+        run: |
+          if [ -f tests/benchmark/test_reference_benchmarks.py ]; then
+            uv run --locked pytest tests/benchmark -q
+          else
+            echo "Skipping tests/benchmark (not present yet)."
+          fi
       - name: Check hardened Git subprocess policy (D59)
         run: |
           if [ -f scripts/check_git_subprocess.py ]; then

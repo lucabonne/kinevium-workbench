@@ -1,0 +1,11 @@
+# Code owners. Both maintainers review everything; security-sensitive paths are
+# listed explicitly so that the intent survives future per-area ownership splits.
+* @lucabonne @DottorBooom
+
+/core/kinevium_core/kinevium_core/security/ @lucabonne @DottorBooom
+/core/kinevium_core/kinevium_core/git_safe/ @lucabonne @DottorBooom
+/core/kinevium_core/kinevium_core/sandbox/ @lucabonne @DottorBooom
+/core/kinevium_agent/ @lucabonne @DottorBooom
+/.github/ @lucabonne @DottorBooom
+/SECURITY.md @lucabonne @DottorBooom
+/docs/security/ @lucabonne @DottorBooom

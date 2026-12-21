@@ -1,0 +1,50 @@
+# Security findings register
+
+This register tracks findings from automated scanning and reviews. It implements the rule in the design document (section 15.4) that every finding has an owner, a severity and either a remediation or an explicit residual-risk decision.
+
+**Status of this register:** initial population for Phase 0 (issue #18, checklist item 7). Owners are **proposed** by the section 15.5 team split (app, Electron and npm: Luca Bonetti; Python, ROS and agent: Davide Martinelli). **Proposed - maintainers confirm.** Entries marked "pending maintainer decision" have not been decided by anyone yet.
+
+## Sources
+
+| Ref | Source |
+| --- | --- |
+| S1 | GitHub Actions `Security` workflow, run `50879651393` on branch `ci/p0-security-and-matrix`, commit `87e02d4` (2026-12-21). Jobs: Secret scanning `157047640789`, Python vuln + licence scan `157047641430`, App npm vuln + licence scan `157047641575`, SBOM generation `157047641632`, security-ok `157047941951`. All five jobs concluded `success`. |
+| L1 | Local cross-check on commit `87e02d4`, 2026-12-21: `cd app && pnpm install --frozen-lockfile --ignore-scripts && pnpm audit --json` (pnpm 9.15.0, Node 22.23.5). Result (`metadata.vulnerabilities`): critical=1, high=37, moderate=33, low=9, matching the PR #25 description for critical and high. Counting distinct advisories in the same report gives 1 critical, 37 high, 31 moderate and 9 low (78 in total); the moderate difference comes from `pnpm` counting one entry per affected package path. The CI log does not print the advisory list (the report is only an uploaded artifact, which could not be downloaded from the review environment), so advisory details below come from this local run. |
+| L2 | Local run of the workflow's own Python licence step and `pip-audit` (uv 3.10 and 3.13 environments) on `87e02d4`. `pip-audit` result matches S1 (`No known vulnerabilities found`). |
+| L3 | Local `pnpm audit --json` against the lockfiles of Dependabot PR #22 (`dependabot/npm_and_yarn/app/electron-42.11.16`) and PR #31 (`dependabot/npm_and_yarn/app/app-dependencies-642da746f0`), run in a scratch directory containing only that PR's `package.json` and `pnpm-lock.yaml`. |
+
+## Register
+
+Severity is the scanner's severity. "Proposed owner" is a proposal only.
+
+| ID | Source (tool, run, commit) | Finding | Severity | Proposed owner (proposed - maintainers confirm) | Remediation or residual-risk decision | Status | Date |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SEC-001 | gitleaks 8.30.1, S1 job 157047640789, `87e02d4` | No leaks found (13 commits scanned, redacted output). | None | Luca Bonetti | No action. Continue per-PR scanning. | Closed (no finding) | 2026-12-21 |
+| SEC-002 | pip-audit, S1 job 157047641430 and L2, `87e02d4` | No known vulnerabilities in the locked Python dependencies (all groups, `--no-deps --disable-pip --strict`). | None | Davide Martinelli | No action. Re-run weekly via the scheduled workflow. | Closed (no finding) | 2026-12-21 |
+| SEC-003 | Python licence scan, S1 job 157047641430 (passed), L2 (details), `87e02d4` | Strong-copyleft violations: 0. Review entries: `apsw` (zlib or any OSI licence, verified), `pathspec` (MPL-2.0, dev-only transitive of mypy, unmodified). | Low (notice) | Davide Martinelli | Residual risk proposed as acceptable: both are dev or optional-compat dependencies, not redistributed. Maintainers confirm. | Proposed - pending maintainer confirmation | 2026-12-21 |
+| SEC-004 | Python licence scan, L2 (Python 3.10 environment), `87e02d4`; fix in commit `4435abc` | `numpy 2.2.6` (via `rosbags`, compat group, Python 3.10 only) bundles GPL-3.0-with-GCC-exception and LGPL-2.1-or-later runtime notices in its 48 KB `License` prose. Reported as a redistribution notice, not a licence violation. | Low (notice) | Davide Martinelli | Residual risk proposed as acceptable while numpy is a dev/compat-only dependency. Revisit before shipping any wheel or image that bundles numpy: include the notices. | Proposed - pending maintainer confirmation | 2026-12-21 |
+| SEC-005 | npm licence inventory, S1 job 157047641575 (passed), L1, `87e02d4` | 402 packages scanned locally: runtime strong-copyleft 0, dev/transitive strong-copyleft 0, unknown licences 0. Largest groups: MIT (297), ISC (59), BSD-3-Clause (13), Apache-2.0 (13). | None | Luca Bonetti | No action. | Closed (no finding) | 2026-12-21 |
+| SEC-006 | CycloneDX SBOM, S1 job 157047641632, `87e02d4` | SBOMs generated and validated: Python 28 components (`uv.lock` export), app 466 components (`pnpm-lock.yaml`, syft 1.58.0). Uploaded as artifact `sbom-cyclonedx`. | None | Davide Martinelli (Python), Luca Bonetti (app) | No action. SBOM publication format for releases is a later-phase item. | Closed (no finding) | 2026-12-21 |
+| SEC-007 | pnpm audit, L1 (S1 job 157047641575 reports the same totals), `87e02d4` | `tar` (npm `node-tar`) 6.2.1, build-time only, reached via `electron-builder > app-builder-lib > @electron/rebuild > node-gyp`: critical GHSA-23hp-3jrh-7fpw (CVE-2026-59873, decompression/parse DoS), plus 21 high advisories (hardlink and symlink path traversal, file overwrite, DoS; e.g. GHSA-34x7-hfp2-rc4v, GHSA-8qq5-rm4j-mr97, GHSA-83g3-92jg-28cx) and 3 moderate. Patched versions are up to `>=8.0.2`. | Critical | Luca Bonetti | Pending maintainer decision. Suggested: upgrade `electron-builder` (Dependabot PR #31 moves it to 26.18.0, but L3 shows `tar` advisories remain: critical=1, high=29 after PR #31) and/or add a `pnpm.overrides` entry forcing `tar >= 8.0.2`, then check `@electron/rebuild`/`node-gyp` still work. Not applied or tested here. Exposure: `tar` is reached only through the build toolchain (`@electron/rebuild`/`node-gyp`), so it runs on developer and CI machines, not in the shipped app; the maintainers should confirm that no untrusted archive is ever extracted by it. Until decided, the audit step stays report-only. | Open - pending maintainer decision | 2026-12-21 |
+| SEC-008 | pnpm audit, L1, `87e02d4` | `electron` 33.4.11 (runtime): 12 high advisories (use-after-free in WebContents, PowerMonitor, offscreen paint; context isolation bypass GHSA-h7rp-cf8h-j98x; renderer command-line switch injection GHSA-9wfr-w7mm-pc7f; sandbox and `<webview>` restrictions; cross-origin reads via file/http protocol handlers; certificate mitigation GHSA-jr5w-w6x2-84p9), plus 25 moderate and 9 low. Highest patched version required across all: `>=42.11.16`. | High | Luca Bonetti | Pending maintainer decision. Suggested: merge Dependabot PR #22 (electron 33.4.11 to 42.11.16). L3 shows it removes every `electron` advisory (0 remaining) and all 9 low ones. Needs a smoke test of the app (major version jump 33 to 42). PR #31 (electron 45.8.2) also clears the electron advisories but is a larger multi-package bump. | Open - pending maintainer decision | 2026-12-21 |
+| SEC-009 | pnpm audit, L1, `87e02d4` | `extract-zip` 2.0.1 (via `electron`): 2 high advisories (GHSA-jmr9-qjv8-65gv, GHSA-7pqw-9j4j-h8q3), symlink path traversal and arbitrary file write; no patched version exists. | High | Luca Bonetti | Pending maintainer decision. Suggested: resolved by Dependabot PR #22, whose lockfile no longer contains `extract-zip` (L3: no `extract-zip` advisory). Exposure is at `electron` install time. | Open - pending maintainer decision | 2026-12-21 |
+| SEC-010 | pnpm audit, L1, `87e02d4` | `app-builder-lib` 25.1.8 (GHSA-7g7r-gx96-252g, CVE-2026-54672) and `builder-util-runtime` 9.2.10 (GHSA-p2f4-r6v6-j797, CVE-2026-54673): 1 high each, in the electron-updater code paths. The app does not depend on `electron-updater` (not in `app/package.json`), so these are build-time only. | High | Luca Bonetti | Pending maintainer decision. Suggested: upgrade `electron-builder` to 26.x (PR #31). L3: PR #31's lockfile adds `app-builder-lib` 26.18.0 and `builder-util-runtime` 9.7.0 but still contains the 25.1.8 / 9.2.10 copies, so these two advisories are still reported after PR #31 and PR #22 alone does not fix them. Re-run the audit after merging. | Open - pending maintainer decision | 2026-12-21 |
+| SEC-011 | pnpm audit, L1, `87e02d4` | Moderate dev-tooling advisories: `glob` GHSA-3g3m-2fjr-6pw4, `minimatch` GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 (via `electron-builder`). | Moderate | Luca Bonetti | Residual risk proposed as acceptable until `electron-builder` is upgraded (build-time only). Maintainers confirm. | Proposed - pending maintainer confirmation | 2026-12-21 |
+| SEC-012 | pnpm audit, L3, PR #31 lockfile | After Dependabot PR #31 the audit reports critical=1, high=44, moderate=10 (new `semver` moderate advisory, more `tar` advisories matched against the newer `tar` 7.5.24). PR #22 alone reports critical=1, high=23, moderate=8, low=0. Counts depend on the advisory database date. | Info | Luca Bonetti | Use this as input to the SEC-007 decision: neither Dependabot PR clears the `tar` findings by itself. | Open - input to SEC-007 | 2026-12-21 |
+
+## Counts at 2026-12-21
+
+| Severity | Open or pending | Notes |
+| --- | --- | --- |
+| Critical | 1 | SEC-007 (`tar`, build-time) |
+| High | 4 findings (37 advisories) | SEC-007 (21 `tar`), SEC-008 (12 `electron`), SEC-009 (2 `extract-zip`), SEC-010 (2 builder packages) |
+| Moderate | 31 advisories | 25 `electron` (SEC-008), 3 `tar` (SEC-007), 3 dev tooling (SEC-011) |
+| Low | 9 advisories | all `electron` (SEC-008) |
+| Notices (licence) | 2 | SEC-003, SEC-004 |
+
+Summary: the open critical and high items are all npm dependencies of the Electron app, concentrated in `electron` 33 (runtime) and `electron-builder` 25 (build-time). They are tracked by Dependabot PRs #22 and #31 and the maintainers must record a decision on each. The CI audit step is report-only until then.
+
+## Maintenance
+
+- Update this file whenever a scan produces a new critical or high finding, and when a decision is made. Record the decision, the decider and the date in the "Remediation or residual-risk decision" column.
+- The `Security` workflow fails if this file is missing or has no table rows (`findings-register` job).
