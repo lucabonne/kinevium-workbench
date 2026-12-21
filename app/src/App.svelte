@@ -7,6 +7,35 @@
   const client = new CoreClient();
   let snapshot = $state<CoreClientSnapshot>(client.getSnapshot());
   let busy = $state(false);
+  let credStatus = $state<CredentialStatus | null>(null);
+  let credError = $state<string | null>(null);
+
+  const credLabel = $derived.by(() => {
+    switch (credStatus?.state) {
+      case 'keyring':
+        return strings.credentials.keyring;
+      case 'locked':
+        return strings.credentials.locked;
+      case 'fallback':
+        return strings.credentials.fallback;
+      case 'session-only':
+        return strings.credentials.sessionOnly;
+      default:
+        return strings.credentials.unavailable;
+    }
+  });
+
+  async function runCredentialAction(action: (c: CredentialsBridge) => Promise<CredentialResult>) {
+    const bridge = window.kinevium?.credentials;
+    if (!bridge) return;
+    const result = await action(bridge);
+    if (result.ok) {
+      credStatus = result.status;
+      credError = null;
+    } else {
+      credError = `${strings.credentials.error}: ${result.code}`;
+    }
+  }
 
   const statusLabel = $derived.by(() => {
     if (snapshot.state === 'connected' && snapshot.mode === 'offline') {
@@ -91,6 +120,7 @@
       syncSnapshot();
     });
 
+    void runCredentialAction((c) => c.status());
     void bridge.getCoreStatus().then((initial) => {
       if (disposed) return;
       client.hydrateFromStatus(initial);
@@ -138,6 +168,42 @@
       </button>
     </div>
   </section>
+
+  {#if credStatus}
+    <section class="status-panel" aria-label={strings.credentials.label}>
+      <div class="status-row">
+        <span class="status-text">{strings.credentials.label}: <strong>{credLabel}</strong></span>
+      </div>
+      {#if credStatus.warning}
+        <p class="badge badge-warn">{credStatus.warning}</p>
+      {/if}
+      {#if credError}
+        <p class="error-detail">{credError}</p>
+      {/if}
+      <div class="actions">
+        {#if credStatus.availableActions.includes('enable_fallback_file')}
+          <button type="button" class="secondary" onclick={() => runCredentialAction((c) => c.enableFallbackWithConsent())}>
+            {strings.credentials.enableFallback}
+          </button>
+        {/if}
+        {#if credStatus.availableActions.includes('migrate_fallback_to_keyring')}
+          <button type="button" onclick={() => runCredentialAction((c) => c.migrateToKeyring())}>
+            {strings.credentials.migrate}
+          </button>
+        {/if}
+        {#if credStatus.availableActions.includes('retry_keyring')}
+          <button type="button" onclick={() => runCredentialAction((c) => c.retryKeyring())}>
+            {strings.credentials.retry}
+          </button>
+        {/if}
+        {#if credStatus.availableActions.includes('session_only') && credStatus.state !== 'session-only'}
+          <button type="button" class="secondary" onclick={() => runCredentialAction((c) => c.useSessionOnly())}>
+            {strings.credentials.sessionOnlyAction}
+          </button>
+        {/if}
+      </div>
+    </section>
+  {/if}
 
   <section class="panel" aria-label={strings.graph.heading}>
     <h2>{strings.graph.heading}</h2>

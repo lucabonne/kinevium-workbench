@@ -2,9 +2,11 @@
 // Security baseline (design §9.4, §12, D70): context isolation, no Node in the renderer,
 // sandboxed renderer, strict CSP headers, no new windows, no navigation away from the app,
 // and per-launch core auth token kept strictly inside main process memory.
-import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, session, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isTrustedSender, registerCredentialIpc } from './credential-ipc.mjs';
+import { FALLBACK_WARNING_TEXT, createCredentialStore } from './credentials.mjs';
 import { CoreManager } from './core-manager.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -38,7 +40,47 @@ function installCspHeaders() {
   });
 }
 
+async function confirmFallbackConsent() {
+  // D71: explicit, informed consent gathered by the main process; never by the renderer.
+  const options = {
+    type: 'warning',
+    title: 'KINEVIUM',
+    message: 'Store credentials in a local fallback file?',
+    detail: FALLBACK_WARNING_TEXT,
+    buttons: ['Cancel', 'I understand, enable fallback file'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  };
+  const result =
+    mainWindow && !mainWindow.isDestroyed()
+      ? await dialog.showMessageBox(mainWindow, options)
+      : await dialog.showMessageBox(options);
+  return result.response === 1;
+}
+
+function createStoreOrNull() {
+  try {
+    return createCredentialStore({ safeStorage, logger: console });
+  } catch (err) {
+    console.warn('credential_store_unavailable', { code: err?.code ?? 'unknown' });
+    return null;
+  }
+}
+
 function registerIpcHandlers() {
+  registerCredentialIpc({
+    ipcMain,
+    store: createStoreOrNull(),
+    isTrusted: (event) =>
+      isTrustedSender(event, {
+        getMainWebContents: () =>
+          mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null,
+        devServerUrl,
+      }),
+    confirmFallback: confirmFallbackConsent,
+  });
+
   ipcMain.handle('core:get-status', () => coreManager.getStatus());
   ipcMain.handle('core:reconnect', () => coreManager.reconnect());
   ipcMain.handle('core:open-offline-demo', () => coreManager.openOfflineDemo());
