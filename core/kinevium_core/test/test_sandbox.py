@@ -49,6 +49,29 @@ def _make_fake_bwrap(tmp_path: Path, *, probe_exit: int, probe_stderr: str = "")
     return script
 
 
+def _bwrap_unavailable(reason: str) -> None:
+    """Skip locally, but FAIL where CI declares bwrap isolation mandatory."""
+    msg = f"Real bwrap isolation unavailable on this host: {reason}"
+    if os.environ.get("KINEVIUM_REQUIRE_BWRAP") == "1":
+        pytest.fail(f"KINEVIUM_REQUIRE_BWRAP=1 but isolation is unavailable: {reason}")
+    pytest.skip(msg)
+
+
+def _make_logging_fake_bwrap(tmp_path: Path, *, help_text: str) -> tuple[Path, Path]:
+    log = tmp_path / "argv.log"
+    script = tmp_path / "fake_bwrap_log"
+    script.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = "--version" ]; then echo "bubblewrap 0.0-fake"; exit 0; fi\n'
+        f'if [ "$1" = "--help" ]; then printf "%s\\n" "{help_text}"; exit 0; fi\n'
+        f'echo "$@" >> "{log}"\n'
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    return script, log
+
+
 def _ro_bind_pairs(argv: list[str]) -> list[tuple[str, str]]:
     pairs: list[tuple[str, str]] = []
     idx = 0
@@ -385,6 +408,25 @@ def test_evaluate_launch_json_validation(monkeypatch: pytest.MonkeyPatch) -> Non
         evaluate_launch_json(policy, [SANDBOX_PYTHON])
 
 
+def test_probe_records_and_passes_disable_userns_when_supported(tmp_path: Path) -> None:
+    fake, log = _make_logging_fake_bwrap(
+        tmp_path, help_text="    --size BYTES\n    --disable-userns"
+    )
+    probe = probe_bwrap_isolation(str(fake))
+    assert probe.available, probe.reason
+    assert probe.supports_disable_userns is True
+    assert "--disable-userns" in log.read_text(encoding="utf-8").split()
+
+
+def test_probe_records_and_omits_disable_userns_when_unsupported(tmp_path: Path) -> None:
+    # bwrap < 0.8 (Ubuntu 22.04 ships 0.6.1): no --disable-userns, flag must not be passed.
+    fake, log = _make_logging_fake_bwrap(tmp_path, help_text="    --size BYTES")
+    probe = probe_bwrap_isolation(str(fake))
+    assert probe.available, probe.reason
+    assert probe.supports_disable_userns is False
+    assert "--disable-userns" not in log.read_text(encoding="utf-8").split()
+
+
 # ---------------------------------------------------------------------------
 # Real bwrap execution tests (report exact diagnostic if host blocks userns)
 # ---------------------------------------------------------------------------
@@ -414,7 +456,7 @@ def test_real_bwrap_probe_and_isolation(
             )
         assert probe.reason in str(exc_info.value)
         assert not marker.exists()
-        pytest.skip(f"Real bwrap isolation unavailable on this host: {probe.reason}")
+        _bwrap_unavailable(probe.reason)
 
     # Set up workspace layout with granted dir, ungranted sibling, and escaping symlink.
     granted_dir = tmp_path / "granted"
@@ -571,7 +613,7 @@ print(json.dumps(report))
 def test_real_bwrap_timeout_and_output_limit() -> None:
     probe = probe_bwrap_isolation()
     if not probe.available:
-        pytest.skip(f"Real bwrap isolation unavailable on this host: {probe.reason}")
+        _bwrap_unavailable(probe.reason)
 
     timeout_policy = SandboxPolicy(timeout_s=0.4, max_output_bytes=4096)
     with pytest.raises(SandboxTimeoutError):
@@ -591,7 +633,7 @@ def test_real_bwrap_timeout_and_output_limit() -> None:
 def test_real_bwrap_evaluate_launch_json_roundtrip(tmp_path: Path) -> None:
     probe = probe_bwrap_isolation()
     if not probe.available:
-        pytest.skip(f"Real bwrap isolation unavailable on this host: {probe.reason}")
+        _bwrap_unavailable(probe.reason)
 
     payload = {"schema_version": 1, "nodes": ["talker", "listener"]}
     data_file = tmp_path / "launch_meta.json"

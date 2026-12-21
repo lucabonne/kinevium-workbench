@@ -12,6 +12,26 @@ Design notes (see ``docs/design.md`` §5.1.2, §5.4, §17.2, D33):
   Note: this closes the Python build-to-spawn TOCTOU window; eliminating the residual
   spawn-to-mount kernel window requires ``O_NOFOLLOW`` descriptors with ``--ro-bind-fd``,
   which is outside this Phase 0 argv-based prototype.
+
+Host prerequisites:
+- Ubuntu 24.04 sets ``kernel.apparmor_restrict_unprivileged_userns=1``, which blocks
+  unprivileged user namespaces and therefore ``bwrap``. Rather than disabling the sysctl
+  globally, install a narrowly scoped AppArmor profile granting ``userns`` to
+  ``/usr/bin/bwrap`` only, e.g. ``/etc/apparmor.d/bwrap``::
+
+      abi <abi/4.0>,
+      include <tunables/global>
+      profile bwrap /usr/bin/bwrap flags=(unconfined) {
+        userns,
+        include if exists <local/bwrap>
+      }
+
+  then load it with ``sudo apparmor_parser -r /etc/apparmor.d/bwrap``. Without it the probe
+  reports the sandbox unavailable and every sandboxed operation fails closed.
+- Ubuntu 22.04 ships bubblewrap 0.6.1, which lacks ``--disable-userns``. The probe records
+  this in :attr:`BwrapProbeResult.supports_disable_userns`; on such hosts code running
+  inside the sandbox can still create nested user namespaces (limitation, no seccomp
+  filter is added in Phase 0). Network, filesystem and PID isolation still apply.
 """
 
 from __future__ import annotations
