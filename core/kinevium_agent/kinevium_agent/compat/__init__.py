@@ -166,7 +166,47 @@ def verify_runtime_versions(
     )
 
 
+def describe_runtime(
+    websockets_version: str | None = None,
+    cryptography_version: str | None = None,
+) -> dict[str, object]:
+    """Return a secret-free, machine-readable record of the installed apt API surface.
+
+    Never raises for an untested version: ``supported`` is False and ``errors`` explains why,
+    so CI logs can record what each OS/architecture combination actually installs.
+    """
+    detected: dict[str, object] = {
+        "python_version": platform.python_version(),
+        "platform": platform.platform(),
+        "machine": platform.machine(),
+        "os_release": _read_os_release(),
+        "tested_websockets_majors": sorted(TESTED_WEBSOCKETS_MAJORS),
+        "tested_cryptography_majors": sorted(TESTED_CRYPTOGRAPHY_MAJORS),
+    }
+    errors: list[str] = []
+    try:
+        ws_ver = websockets_version or installed_websockets_version()
+        detected["websockets_version"] = ws_ver
+        detected["websockets_major"] = _parse_major("websockets", ws_ver, frozenset())
+    except (RuntimeError, CompatVersionError) as exc:
+        errors.append(str(exc))
+    try:
+        cr_ver = cryptography_version or installed_cryptography_version()
+        detected["cryptography_version"] = cr_ver
+        detected["cryptography_major"] = _parse_major("cryptography", cr_ver, frozenset())
+    except (RuntimeError, CompatVersionError) as exc:
+        errors.append(str(exc))
+    try:
+        verify_runtime_versions(websockets_version, cryptography_version)
+    except CompatVersionError as exc:
+        errors.append(str(exc))
+    detected["supported"] = not errors
+    detected["errors"] = errors
+    return detected
+
+
 __all__ = [
+    "describe_runtime",
     "TESTED_CRYPTOGRAPHY_MAJORS",
     "TESTED_WEBSOCKETS_MAJORS",
     "CompatReport",

@@ -20,6 +20,8 @@ Subcommands:
   repair Explicit re-pair reset: revokes all peers, retires the agent identity and deletes
          its key and certificate. Requires an interactive confirmation or ``--yes``. Run
          ``kinevium-agent pair`` afterwards to generate a new identity and pair again.
+  compat-report  Print detected apt library versions and platform (add --json for machine
+         output); exits 1 when the installed major versions are unsupported. No secrets.
   serve  Run the agent service (for systemd). Never prints secrets.
 """
 
@@ -27,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import os
 import socket
 import sys
@@ -37,6 +40,7 @@ from kinevium_agent import __version__
 from kinevium_agent.certs import CertStore, CertStoreError, normalize_fingerprint
 from kinevium_agent.compat import (
     CompatVersionError,
+    describe_runtime,
     format_fingerprint_colon,
     verify_runtime_versions,
 )
@@ -264,6 +268,16 @@ def _handle_serve() -> int:
     return _not_implemented("serve")
 
 
+def _handle_compat_report(args: argparse.Namespace) -> int:
+    report = describe_runtime()
+    if args.json:
+        print(json.dumps(report, sort_keys=True))
+    else:
+        for key, value in report.items():
+            print(f"{key}: {value}")
+    return 0 if report["supported"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kinevium-agent", description="KINEVIUM remote agent")
     parser.add_argument("--version", action="version", version=__version__)
@@ -322,6 +336,10 @@ def main(argv: list[str] | None = None) -> int:
         "--yes", action="store_true", help="skip the interactive confirmation (for scripts)"
     )
 
+    compat_parser = sub.add_parser(
+        "compat-report", help="print detected apt library versions (secret-free)"
+    )
+    compat_parser.add_argument("--json", action="store_true", help="machine-readable output")
     sub.add_parser("serve", help="run the agent service")
     args = parser.parse_args(argv)
 
@@ -333,6 +351,8 @@ def main(argv: list[str] | None = None) -> int:
         return _handle_revoke(args)
     if args.command == "repair":
         return _handle_repair(args)
+    if args.command == "compat-report":
+        return _handle_compat_report(args)
     return _handle_serve()
 
 

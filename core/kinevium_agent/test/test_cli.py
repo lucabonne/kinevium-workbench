@@ -286,3 +286,86 @@ def test_repair_yes_clears_trust_state_and_leaks_no_secrets(
         assert "PRIVATE KEY" not in text
     for path in agent.state_dir.iterdir():
         assert key_body not in path.read_text(encoding="utf-8")
+
+
+def _listening_forbidden(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Make any attempt to bind a socket or start a pairing server fail the test."""
+    import socket
+
+    from kinevium_agent.pairing import PairingServer
+
+    attempts: list[str] = []
+
+    def _no_bind(self: Any, *args: Any, **kwargs: Any) -> None:
+        attempts.append("bind")
+        raise AssertionError("socket bound before version check")
+
+    def _no_serve(self: Any, *args: Any, **kwargs: Any) -> None:
+        attempts.append("serve")
+        raise AssertionError("server started before version check")
+
+    monkeypatch.setattr(socket.socket, "bind", _no_bind)
+    monkeypatch.setattr(PairingServer, "serve", _no_serve)
+    return attempts
+
+
+@pytest.mark.parametrize("command", ["pair", "serve"])
+def test_unsupported_apt_major_stops_before_any_listening_socket(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    command: str,
+) -> None:
+    """P0-08: an unsupported major exits non-zero, clearly, before accepting clients."""
+    import kinevium_agent.compat as compat
+
+    monkeypatch.setattr(compat, "installed_websockets_version", lambda: "11.0.3")
+    monkeypatch.setattr(cli, "verify_runtime_versions", compat.verify_runtime_versions)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    attempts = _listening_forbidden(monkeypatch)
+    state_dir = tmp_path / "state"
+
+    argv = [command] + (["--state-dir", str(state_dir), "--port", "0"] if command == "pair" else [])
+    assert main(argv) == 1
+    captured = capsys.readouterr()
+    assert attempts == []
+    assert captured.out == ""
+    assert f"{command} refused" in captured.err
+    assert "Unsupported websockets version '11.0.3'" in captured.err
+    assert "Refusing to start" in captured.err
+    assert not state_dir.exists()
+
+
+def test_compat_report_json_is_machine_readable_and_secret_free(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import json
+
+    assert main(["compat-report", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["supported"] is True
+    assert report["errors"] == []
+    for key in ("websockets_version", "cryptography_version", "machine", "os_release"):
+        assert isinstance(report[key], str) and report[key]
+    assert report["websockets_major"] in report["tested_websockets_majors"]
+    assert report["cryptography_major"] in report["tested_cryptography_majors"]
+    # Emit once so CI logs record the installed apt APIs per OS/architecture combination.
+    print("compat-report:", json.dumps(report, sort_keys=True))
+
+
+def test_compat_report_flags_unsupported_version_non_zero(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import json
+
+    import kinevium_agent.compat as compat
+
+    monkeypatch.setattr(compat, "installed_cryptography_version", lambda: "99.1")
+    assert main(["compat-report", "--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["supported"] is False
+    assert report["cryptography_version"] == "99.1"
+    assert any("Unsupported cryptography" in e for e in report["errors"])
+    assert main(["compat-report"]) == 1
+    assert "supported: False" in capsys.readouterr().out
