@@ -6,6 +6,7 @@ Runs on apt-only system Python (design D30) with zero external pip dependencies.
 from __future__ import annotations
 
 import asyncio
+import faulthandler
 import json
 import logging
 import os
@@ -13,6 +14,7 @@ import secrets
 import ssl
 import stat
 import time
+from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -74,6 +76,16 @@ from kinevium_agent.qr import (
     render_qr_terminal,
     rs_check_syndrome,
 )
+
+
+@pytest.fixture(autouse=True)
+def _test_watchdog() -> Iterator[None]:
+    """Fail fast with a Python traceback if an async pairing test stalls."""
+    faulthandler.dump_traceback_later(15.0, repeat=False, exit=True)
+    try:
+        yield
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 def _decode_qr_byte_mode(qr: QrCode) -> bytes:

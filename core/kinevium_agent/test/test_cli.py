@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import faulthandler
 import logging
 import os
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -12,6 +14,16 @@ import pytest
 from kinevium_agent import cli
 from kinevium_agent.cli import main
 from kinevium_agent.compat import CompatVersionError
+
+
+@pytest.fixture(autouse=True)
+def _test_watchdog() -> Iterator[None]:
+    """Fail fast with a Python traceback if a CLI pairing test stalls."""
+    faulthandler.dump_traceback_later(15.0, repeat=False, exit=True)
+    try:
+        yield
+    finally:
+        faulthandler.cancel_dump_traceback_later()
 
 
 def test_pair_refuses_non_interactive_output(

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import faulthandler
 import importlib.util
 import json
 import ssl
 import sys
+from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import ModuleType
@@ -38,6 +40,17 @@ from kinevium_agent.compat import (
     serve_tls,
     verify_runtime_versions,
 )
+
+
+@pytest.fixture(autouse=True)
+def _test_watchdog() -> Iterator[None]:
+    """Fail fast with a Python traceback if an async TLS test stalls."""
+    faulthandler.dump_traceback_later(15.0, repeat=False, exit=True)
+    try:
+        yield
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 AGENT_PKG_ROOT = REPO_ROOT / "core" / "kinevium_agent" / "kinevium_agent"

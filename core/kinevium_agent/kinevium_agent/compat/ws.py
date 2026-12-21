@@ -14,16 +14,100 @@ Compatibility notes:
 from __future__ import annotations
 
 import asyncio
+import importlib
+import inspect
+import logging
 import ssl
+import sys
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
+
+
+class _DropWebsocketsDebugFilter(logging.Filter):
+    """Drop DEBUG logs from websockets so raw frame payloads (tokens) never leak.
+
+    ``python3-websockets`` 9.1 (Ubuntu 22.04) logs full WebSocket frame bytes at
+    ``DEBUG`` level (including ``pair_request`` tokens) whenever root logging is DEBUG.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return record.levelno >= logging.INFO
+
+
+_WS_DEBUG_FILTER = _DropWebsocketsDebugFilter()
+_WS_LOGGER_NAMES = ("websockets", "websockets.protocol", "websockets.client", "websockets.server")
+
+
+def _suppress_websockets_debug_logs() -> None:
+    for name in _WS_LOGGER_NAMES:
+        ws_logger = logging.getLogger(name)
+        if _WS_DEBUG_FILTER not in ws_logger.filters:
+            ws_logger.addFilter(_WS_DEBUG_FILTER)
+
+
+class _Py310AsyncioCompat:
+    """Module-scoped asyncio proxy stripping removed ``loop=`` args for websockets 9.x.
+
+    Ubuntu 22.04 ships ``python3-websockets`` 9.1-1 alongside Python 3.10.12. In 9.1,
+    ``WebSocketServer._close()`` and ``WebSocketCommonProtocol`` still pass ``loop=None``
+    to ``asyncio.sleep``, ``gather``, ``wait``, ``wait_for``, and ``Lock``, causing
+    ``TypeError`` inside background close tasks and deadlocking ``wait_closed()`` forever.
+    Replacing the ``asyncio`` attribute ONLY on ``websockets.legacy.{protocol,server}``
+    fixes this cleanly without mutating the global ``asyncio`` module (design D60).
+    """
+
+    def __init__(self, real_asyncio: Any) -> None:
+        self._asyncio = real_asyncio
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._asyncio, name)
+
+    def sleep(self, delay: float, result: Any = None, **_ignored: Any) -> Any:
+        return self._asyncio.sleep(delay, result=result)
+
+    def gather(
+        self, *coros_or_futures: Any, return_exceptions: bool = False, **_ignored: Any
+    ) -> Any:
+        return self._asyncio.gather(*coros_or_futures, return_exceptions=return_exceptions)
+
+    def wait(
+        self,
+        fs: Any,
+        *,
+        timeout: float | None = None,
+        return_when: str = "ALL_COMPLETED",
+        **_ignored: Any,
+    ) -> Any:
+        return self._asyncio.wait(fs, timeout=timeout, return_when=return_when)
+
+    def wait_for(self, fut: Any, timeout: float | None, **_ignored: Any) -> Any:
+        return self._asyncio.wait_for(fut, timeout)
+
+    def Lock(self, **_ignored: Any) -> Any:  # noqa: N802
+        return self._asyncio.Lock()
+
+
+def _patch_websockets_9_py310(websockets: Any) -> None:
+    version = str(getattr(websockets, "__version__", ""))
+    if sys.version_info < (3, 10) or not version.startswith("9."):
+        return
+    proxy = _Py310AsyncioCompat(asyncio)
+    for mod_name in ("websockets.legacy.protocol", "websockets.legacy.server"):
+        try:
+            mod = importlib.import_module(mod_name)
+        except ImportError:
+            continue
+        if not isinstance(getattr(mod, "asyncio", None), _Py310AsyncioCompat):
+            mod.asyncio = proxy  # type: ignore[attr-defined]
 
 
 def _import_websockets() -> Any:
     """Import websockets lazily so compat version checks can run without it."""
     import websockets
 
+    _patch_websockets_9_py310(websockets)
+    _suppress_websockets_debug_logs()
     return websockets
 
 
@@ -146,14 +230,20 @@ async def connect_tls(
 
     kwargs: dict[str, Any] = {
         "ssl": ssl_context,
-        "open_timeout": open_timeout,
     }
+    supports_open_timeout = "open_timeout" in inspect.signature(websockets.connect).parameters
+    if supports_open_timeout:
+        kwargs["open_timeout"] = open_timeout
     if server_hostname is not None:
         kwargs["server_hostname"] = server_hostname
     handshake_errors = (ws_exc.InvalidHandshake, ws_exc.ConnectionClosed)
     try:
         conn_cm = websockets.connect(uri, **kwargs)
-        ws = await conn_cm.__aenter__()
+        ws = (
+            await conn_cm.__aenter__()
+            if supports_open_timeout
+            else await asyncio.wait_for(conn_cm.__aenter__(), timeout=open_timeout)
+        )
     except handshake_errors as exc:
         raise WsHandshakeError(str(exc)) from exc
     try:
