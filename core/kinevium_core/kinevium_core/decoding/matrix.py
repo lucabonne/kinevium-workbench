@@ -160,3 +160,51 @@ def format_matrix_table(matrix: Sequence[CompatibilityEntry]) -> str:
             f"| `{entry.status}` | {evidence} | {notes} |"
         )
     return "\n".join(lines)
+
+
+_TABLE_HEADER = ("feature", "distro", "os", "arch", "status", "evidence", "notes")
+
+
+def _strip_cell(cell: str) -> str:
+    return cell.strip().strip("`").strip()
+
+
+def parse_matrix_markdown(text: str) -> list[CompatibilityEntry]:
+    """Parse the Markdown tables in ``docs/compatibility/matrix.md`` into entries.
+
+    Only tables whose header is ``Feature | Distro | OS | Arch | Status | Evidence | Notes`` are
+    read. An evidence cell of ``—`` or ``-`` means "no evidence". Raises ``ValueError`` for an
+    unknown status or a ``verified`` row without evidence (via :class:`CompatibilityEntry`).
+    """
+    entries: list[CompatibilityEntry] = []
+    in_table = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line.startswith("|"):
+            in_table = False
+            continue
+        cells = [_strip_cell(c) for c in line.strip("|").split("|")]
+        if tuple(c.lower() for c in cells) == _TABLE_HEADER:
+            in_table = True
+            continue
+        if not in_table or all(set(c) <= {"-", ":", " "} for c in cells):
+            continue
+        if len(cells) != len(_TABLE_HEADER):
+            raise ValueError(f"malformed matrix row ({len(cells)} cells): {line!r}")
+        feature, distro, os_release, arch, status, evidence, notes = cells
+        if evidence in {"—", "-"}:
+            evidence = ""
+        if notes in {"—", "-"}:
+            notes = ""
+        entries.append(
+            CompatibilityEntry(
+                feature=feature,
+                distro=distro,
+                os_release=os_release,
+                arch=arch,
+                status=status,  # type: ignore[arg-type]
+                evidence_ref=evidence,
+                notes=notes,
+            )
+        )
+    return entries

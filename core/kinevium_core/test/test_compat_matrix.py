@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -15,11 +17,13 @@ from kinevium_core.decoding import (
     format_support_summary,
     is_feature_supported,
     normalize_arch,
+    parse_matrix_markdown,
     resolve_entry,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PROBE_SCRIPT = REPO_ROOT / "scripts" / "probe_compat.sh"
+MATRIX_DOC = REPO_ROOT / "docs" / "compatibility" / "matrix.md"
 
 
 def test_d72_scenario_6_no_cross_arch_or_cross_distro_extrapolation() -> None:
@@ -229,3 +233,145 @@ def test_probe_compat_script_syntax_and_json_output() -> None:
     assert report["zenoh_bridge_status"]["status"] in {"available", "unavailable"}
     assert report["rmw_zenoh_status"]["status"] in {"available", "unavailable"}
     assert report["zenoh_bridge_status"] is not report["rmw_zenoh_status"]
+
+
+def _load_doc_matrix() -> list[CompatibilityEntry]:
+    entries = parse_matrix_markdown(MATRIX_DOC.read_text(encoding="utf-8"))
+    assert entries, "no matrix rows parsed from docs/compatibility/matrix.md"
+    return entries
+
+
+def _evidence_target(evidence: str) -> tuple[str | None, str, str]:
+    """Return (distro, os, arch) named by an evidence reference, failing if undeterminable."""
+    job = re.search(r"job \d+ \"core \((humble|jazzy), ubuntu-(\d\d\.\d\d)(-arm)?\)\"", evidence)
+    if job:
+        return job.group(1), job.group(2), "aarch64" if job.group(3) else "x86_64"
+    local = re.search(
+        r"^local @[0-9a-f]{7,40} .*\bUbuntu (\d\d\.\d\d)\S* (x86_64|aarch64)\b", evidence
+    )
+    if local:
+        return None, local.group(1), local.group(2)
+    raise AssertionError(f"evidence does not identify a CI job or local host tuple: {evidence!r}")
+
+
+def test_matrix_doc_verified_rows_have_real_evidence() -> None:
+    """D72: no row is verified without an evidence reference (CI run+job+sha, or local sha)."""
+    for entry in _load_doc_matrix():
+        if entry.status != "verified":
+            assert not entry.evidence_ref, f"non-verified row carries evidence: {entry}"
+            continue
+        ref = entry.evidence_ref
+        assert re.search(r"@[0-9a-f]{7,40}\b", ref), f"verified row lacks commit SHA: {entry}"
+        assert re.search(r"ci run \d{6,} · job \d{6,}|^local @", ref), (
+            f"verified row lacks CI run/job or local reference: {entry}"
+        )
+
+
+def test_matrix_doc_has_exactly_one_row_per_reference_tuple() -> None:
+    """Each feature is listed for all four reference tuples, once; nothing is implied."""
+    entries = _load_doc_matrix()
+    by_feature: dict[str, list[tuple[str, str, str]]] = {}
+    for entry in entries:
+        by_feature.setdefault(entry.feature, []).append(
+            (entry.distro, entry.os_release, normalize_arch(entry.arch))
+        )
+    for feature, tuples in by_feature.items():
+        assert sorted(tuples) == sorted(REFERENCE_COMBINATIONS), (
+            f"{feature}: rows {sorted(tuples)} != reference tuples"
+        )
+    zenoh = [f for f in by_feature if "zenoh" in f]
+    assert any(f.startswith("zenoh-bridge-ros2dds") for f in zenoh)
+    assert any(f.startswith("rmw_zenoh") for f in zenoh)
+
+
+def test_matrix_doc_no_extrapolation_across_arch_or_distro() -> None:
+    """D72 scenario 6 against the real matrix: evidence only supports its own exact tuple."""
+    entries = _load_doc_matrix()
+    for entry in entries:
+        if entry.status != "verified":
+            continue
+        distro, os_release, arch = _evidence_target(entry.evidence_ref)
+        assert os_release == entry.os_release, f"evidence OS differs from row: {entry}"
+        assert arch == normalize_arch(entry.arch), f"evidence arch differs from row: {entry}"
+        if distro is not None:
+            assert distro == entry.distro, f"evidence distro differs from row: {entry}"
+
+    # A verified tuple must never make a sibling tuple (other arch / other distro) supported.
+    for entry in entries:
+        if entry.status != "verified":
+            continue
+        for distro, os_release, arch in REFERENCE_COMBINATIONS:
+            sibling = resolve_entry(entries, entry.feature, distro, arch)
+            assert sibling is not None and sibling.os_release == os_release
+            supported = is_feature_supported(entries, entry.feature, distro, arch)
+            assert supported == (sibling.status == "verified")
+
+    # A feature verified on only one architecture is unsupported on the other (scenario 6).
+    for feature in {e.feature for e in entries}:
+        for distro, _os, arch in REFERENCE_COMBINATIONS:
+            other = "aarch64" if arch == "x86_64" else "x86_64"
+            if is_feature_supported(entries, feature, distro, arch) and not any(
+                e.feature == feature
+                and e.distro == distro
+                and normalize_arch(e.arch) == other
+                and e.status == "verified"
+                for e in entries
+            ):
+                assert not is_feature_supported(entries, feature, distro, other)
+
+
+def test_parse_matrix_markdown_rejects_verified_without_evidence() -> None:
+    bad = (
+        "| Feature | Distro | OS | Arch | Status | Evidence | Notes |\n"
+        "| --- | --- | --- | --- | --- | --- | --- |\n"
+        "| `x` | jazzy | 24.04 | aarch64 | `verified` | — | — |\n"
+    )
+    with pytest.raises(ValueError, match="D72 violation"):
+        parse_matrix_markdown(bad)
+
+
+def _has_rosbag2_py() -> bool:
+    try:
+        import rosbag2_py  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def _run_probe(env_overrides: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    import shutil
+
+    bash = shutil.which("bash")
+    assert bash is not None
+    env = {k: v for k, v in os.environ.items() if k not in {"CI", "ROS_DISTRO"}}
+    env.pop("KINEVIUM_REQUIRE_MCAP", None)
+    env.pop("KINEVIUM_PROBE_ECHO_STDERR", None)
+    env.update(env_overrides)
+    return subprocess.run(  # noqa: S603
+        [bash, str(PROBE_SCRIPT)],
+        capture_output=True,
+        text=True,
+        timeout=30.0,
+        check=False,
+        env=env,
+    )
+
+
+@pytest.mark.skipif(_has_rosbag2_py(), reason="rosbag2_py present; MCAP failure not simulable")
+def test_probe_fails_when_mcap_required_but_unavailable() -> None:
+    strict = _run_probe({"CI": "true", "ROS_DISTRO": "jazzy"})
+    assert strict.returncode == 2, strict.stderr
+    assert "MCAP write/read-back required" in strict.stderr
+    assert json.loads(strict.stdout)["mcap_roundtrip_ok"] is not True
+    # The report is echoed to stderr so it lands in CI job logs even when stdout is redirected.
+    assert '"mcap_roundtrip_status"' in strict.stderr
+
+    forced = _run_probe({"KINEVIUM_REQUIRE_MCAP": "1", "ROS_DISTRO": "humble"})
+    assert forced.returncode == 2
+
+    lenient = _run_probe({"CI": "true", "ROS_DISTRO": "jazzy", "KINEVIUM_REQUIRE_MCAP": "0"})
+    assert lenient.returncode == 0
+    no_ros = _run_probe({"CI": "true"})
+    assert no_ros.returncode == 0
+    local = _run_probe({"ROS_DISTRO": "jazzy"})
+    assert local.returncode == 0

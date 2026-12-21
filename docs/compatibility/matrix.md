@@ -38,45 +38,58 @@ Local evidence recorded at `2026-12-21T18:29:52Z` from base commit `eea2190` on 
 
 Each candidate Zenoh option (`zenoh-bridge-ros2dds` and `rmw_zenoh`) is tracked separately per distro and architecture (D35).
 
-### Host packages and sandbox (no ROS runtime required)
-
-| Feature | Distro / OS | Arch | Status | Evidence / Versions | Notes |
-| --- | --- | --- | --- | --- | --- |
-| `python3-websockets` (apt) | Ubuntu 22.04 (Humble target) | `x86_64` | `untested` | — | Pending CI probe |
-| `python3-websockets` (apt) | Ubuntu 24.04 (Jazzy target) | `x86_64` | `verified` | `eea2190` · `scripts/probe_compat.sh` · `10.4-1` | Package installed; API tests live in `kinevium_agent` |
-| `python3-websockets` (apt) | Ubuntu 22.04 (Humble target) | `aarch64` | `untested` | — | Pending hardware (Jetson / ARM64) |
-| `python3-websockets` (apt) | Ubuntu 24.04 (Jazzy target) | `aarch64` | `untested` | — | Pending hardware (Raspberry Pi / ARM64) |
-| `python3-cryptography` (apt) | Ubuntu 22.04 (Humble target) | `x86_64` | `untested` | — | Pending CI probe |
-| `python3-cryptography` (apt) | Ubuntu 24.04 (Jazzy target) | `x86_64` | `verified` | `eea2190` · `scripts/probe_compat.sh` · `41.0.7-4ubuntu0.4` | Package installed; API tests live in `kinevium_agent` |
-| `python3-cryptography` (apt) | Ubuntu 22.04 (Humble target) | `aarch64` | `untested` | — | Pending hardware |
-| `python3-cryptography` (apt) | Ubuntu 24.04 (Jazzy target) | `aarch64` | `untested` | — | Pending hardware |
-| `bubblewrap` userns probe | Ubuntu 22.04 (Humble target) | `x86_64` | `untested` | — | Pending CI probe |
-| `bubblewrap` userns probe | Ubuntu 24.04 (Jazzy target) | `x86_64` | `verified` | `eea2190` · `scripts/probe_compat.sh` · `0.9.0-1ubuntu0.3` | `bwrap --ro-bind / / --unshare-user -- /bin/true` exit 0 |
-| `bubblewrap` userns probe | Ubuntu 22.04 (Humble target) | `aarch64` | `untested` | — | Pending hardware |
-| `bubblewrap` userns probe | Ubuntu 24.04 (Jazzy target) | `aarch64` | `untested` | — | Pending hardware |
-
-### ROS 2 runtime, MCAP storage, decoder, and Zenoh transports
+Every feature has exactly one row per reference tuple (`REFERENCE_COMBINATIONS`); results are never extrapolated across distro or architecture. This table is parsed by `core/kinevium_core/test/test_compat_matrix.py` (D72 scenario 6), which rejects a `verified` row whose evidence does not name the same distro, OS and architecture. Evidence is taken from CI job logs; the `compat-probe-*` JSON artifacts could not be downloaded when this table was rebuilt, so values only present there stay `untested`.
 
 | Feature | Distro | OS | Arch | Status | Evidence | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| `rosbags` CDR round-trip (typestore only, no ROS 2) | `humble` typestore | `24.04` (dev VM) | `x86_64` | `verified` | `eea2190` · `rosbags 0.11.11` · Python `3.12.16` | Tested `Stores.ROS2_HUMBLE` without ROS 2 installed; generated-type-support cross-check still `untested` |
-| `rosbags` CDR round-trip (typestore only, no ROS 2) | `jazzy` typestore | `24.04` (dev VM) | `x86_64` | `verified` | `eea2190` · `rosbags 0.11.11` · Python `3.12.16` | Tested `Stores.ROS2_JAZZY` without ROS 2 installed; generated-type-support cross-check still `untested` |
-| `rosbags` vs generated ROS 2 type support | `humble` | `22.04` | `x86_64` | `untested` | — | Pending CI probe with built `mixed_robot_interfaces` |
-| `rosbags` vs generated ROS 2 type support | `jazzy` | `24.04` | `x86_64` | `untested` | — | Pending CI probe with built `mixed_robot_interfaces` |
-| `rosbags` vs generated ROS 2 type support | `humble` | `22.04` | `aarch64` | `untested` | — | Pending hardware |
-| `rosbags` vs generated ROS 2 type support | `jazzy` | `24.04` | `aarch64` | `untested` | — | Pending hardware |
-| `mcap_recording` (`rosbag2-storage-mcap`) | `humble` | `22.04` | `x86_64` | `untested` | — | Pending CI probe; Humble requires `sudo apt install ros-humble-rosbag2-storage-mcap` (D36) |
-| `mcap_recording` (`rosbag2-storage-mcap`) | `jazzy` | `24.04` | `x86_64` | `untested` | — | Pending CI probe (default storage on Jazzy) |
-| `mcap_recording` (`rosbag2-storage-mcap`) | `humble` | `22.04` | `aarch64` | `untested` | — | Pending hardware |
-| `mcap_recording` (`rosbag2-storage-mcap`) | `jazzy` | `24.04` | `aarch64` | `untested` | — | Pending hardware |
-| `zenoh-bridge-ros2dds` | `humble` | `22.04` | `x86_64` | `untested` | — | Pending CI probe |
-| `zenoh-bridge-ros2dds` | `jazzy` | `24.04` | `x86_64` | `untested` | — | Pending CI probe (absent on dev VM: `unavailable`) |
-| `zenoh-bridge-ros2dds` | `humble` | `22.04` | `aarch64` | `untested` | — | Pending hardware |
-| `zenoh-bridge-ros2dds` | `jazzy` | `24.04` | `aarch64` | `untested` | — | Pending hardware |
-| `rmw_zenoh` (`rmw-zenoh-cpp`) | `humble` | `22.04` | `x86_64` | `untested` | — | Pending CI probe |
-| `rmw_zenoh` (`rmw-zenoh-cpp`) | `jazzy` | `24.04` | `x86_64` | `untested` | — | Pending CI probe (absent on dev VM: `unavailable`) |
-| `rmw_zenoh` (`rmw-zenoh-cpp`) | `humble` | `22.04` | `aarch64` | `untested` | — | Pending hardware |
-| `rmw_zenoh` (`rmw-zenoh-cpp`) | `jazzy` | `24.04` | `aarch64` | `untested` | — | Pending hardware |
+| `python3-websockets (apt package presence)` | humble | 22.04 | x86_64 | `verified` | ci run 50874353277 · job 157029209498 "core (humble, ubuntu-22.04)" · @3bae4b0 | `dpkg-query` in the CI step 'Build and test kinevium_agent in bare system Python' printed `9.1-1` (presence/version only, not behaviour) |
+| `python3-websockets (apt package presence)` | jazzy | 24.04 | x86_64 | `verified` | ci run 50874353277 · job 157029209869 "core (jazzy, ubuntu-24.04)" · @3bae4b0 | `dpkg-query` in the CI step 'Build and test kinevium_agent in bare system Python' printed `10.4-1` (presence/version only, not behaviour) |
+| `python3-websockets (apt package presence)` | humble | 22.04 | aarch64 | `verified` | ci run 50874353277 · job 157029209805 "core (humble, ubuntu-22.04-arm)" · @3bae4b0 | `dpkg-query` in the CI step 'Build and test kinevium_agent in bare system Python' printed `9.1-1` (presence/version only, not behaviour) |
+| `python3-websockets (apt package presence)` | jazzy | 24.04 | aarch64 | `verified` | ci run 50874353277 · job 157029209727 "core (jazzy, ubuntu-24.04-arm)" · @3bae4b0 | `dpkg-query` in the CI step 'Build and test kinevium_agent in bare system Python' printed `10.4-1` (presence/version only, not behaviour) |
+| `python3-cryptography (apt package presence)` | humble | 22.04 | x86_64 | `verified` | ci run 50874353277 · job 157029209498 "core (humble, ubuntu-22.04)" · @3bae4b0 | `dpkg-query` in the CI step 'Build and test kinevium_agent in bare system Python' printed `3.4.8-1ubuntu2.4` (presence/version only, not behaviour) |
+| `python3-cryptography (apt package presence)` | jazzy | 24.04 | x86_64 | `verified` | ci run 50874353277 · job 157029209869 "core (jazzy, ubuntu-24.04)" · @3bae4b0 | `dpkg-query` in the CI step 'Build and test kinevium_agent in bare system Python' printed `41.0.7-4ubuntu0.4` (presence/version only, not behaviour) |
+| `python3-cryptography (apt package presence)` | humble | 22.04 | aarch64 | `verified` | ci run 50874353277 · job 157029209805 "core (humble, ubuntu-22.04-arm)" · @3bae4b0 | `dpkg-query` in the CI step 'Build and test kinevium_agent in bare system Python' printed `3.4.8-1ubuntu2.4` (presence/version only, not behaviour) |
+| `python3-cryptography (apt package presence)` | jazzy | 24.04 | aarch64 | `verified` | ci run 50874353277 · job 157029209727 "core (jazzy, ubuntu-24.04-arm)" · @3bae4b0 | `dpkg-query` in the CI step 'Build and test kinevium_agent in bare system Python' printed `41.0.7-4ubuntu0.4` (presence/version only, not behaviour) |
+| `bubblewrap (apt package presence)` | humble | 22.04 | x86_64 | `verified` | ci run 50874353277 · job 157029209498 "core (humble, ubuntu-22.04)" · @3bae4b0 | `dpkg-query` in the CI step 'Build and test kinevium_agent in bare system Python' printed `0.6.1-1ubuntu0.3` (presence/version only, not behaviour) |
+| `bubblewrap (apt package presence)` | jazzy | 24.04 | x86_64 | `verified` | ci run 50874353277 · job 157029209869 "core (jazzy, ubuntu-24.04)" · @3bae4b0 | `dpkg-query` in the CI step 'Build and test kinevium_agent in bare system Python' printed `0.9.0-1ubuntu0.3` (presence/version only, not behaviour) |
+| `bubblewrap (apt package presence)` | humble | 22.04 | aarch64 | `verified` | ci run 50874353277 · job 157029209805 "core (humble, ubuntu-22.04-arm)" · @3bae4b0 | `dpkg-query` in the CI step 'Build and test kinevium_agent in bare system Python' printed `0.6.1-1ubuntu0.3` (presence/version only, not behaviour) |
+| `bubblewrap (apt package presence)` | jazzy | 24.04 | aarch64 | `verified` | ci run 50874353277 · job 157029209727 "core (jazzy, ubuntu-24.04-arm)" · @3bae4b0 | `dpkg-query` in the CI step 'Build and test kinevium_agent in bare system Python' printed `0.9.0-1ubuntu0.3` (presence/version only, not behaviour) |
+| `kinevium_agent compat API smoke tests (websockets mTLS loopback, cryptography certs)` | humble | 22.04 | x86_64 | `verified` | ci run 50875326546 · job 157032642537 "core (humble, ubuntu-22.04)" · @4113801 | PR #24 branch `feat/p0-agent-pairing` (not this branch): `colcon test kinevium_agent` = 40 tests, 0 failures, 0 skipped, system Python 3.10.12 |
+| `kinevium_agent compat API smoke tests (websockets mTLS loopback, cryptography certs)` | jazzy | 24.04 | x86_64 | `verified` | ci run 50875326546 · job 157032642853 "core (jazzy, ubuntu-24.04)" · @4113801 | PR #24 branch `feat/p0-agent-pairing` (not this branch): `colcon test kinevium_agent` = 40 tests, 0 failures, 0 skipped, system Python 3.12.3 |
+| `kinevium_agent compat API smoke tests (websockets mTLS loopback, cryptography certs)` | humble | 22.04 | aarch64 | `verified` | ci run 50875326546 · job 157032642736 "core (humble, ubuntu-22.04-arm)" · @4113801 | PR #24 branch `feat/p0-agent-pairing` (not this branch): `colcon test kinevium_agent` = 40 tests, 0 failures, 0 skipped, system Python 3.10.12 |
+| `kinevium_agent compat API smoke tests (websockets mTLS loopback, cryptography certs)` | jazzy | 24.04 | aarch64 | `verified` | ci run 50875326546 · job 157032642659 "core (jazzy, ubuntu-24.04-arm)" · @4113801 | PR #24 branch `feat/p0-agent-pairing` (not this branch): `colcon test kinevium_agent` = 40 tests, 0 failures, 0 skipped, system Python 3.12.3 |
+| `bubblewrap user-namespace probe` | humble | 22.04 | x86_64 | `untested` | — | `bwrap_userns_ok` is in the CI probe artifact, which could not be downloaded from the audit environment; no log line records it |
+| `bubblewrap user-namespace probe` | jazzy | 24.04 | x86_64 | `verified` | local @eea2190 · Ubuntu 24.04.5 x86_64 dev VM · `scripts/probe_compat.sh` · bubblewrap 0.9.0-1ubuntu0.3 | `bwrap --ro-bind / / --unshare-user -- /bin/true` exit 0 on the dev VM (no ROS installed); not reproduced on a GitHub runner |
+| `bubblewrap user-namespace probe` | humble | 22.04 | aarch64 | `untested` | — | `bwrap_userns_ok` is in the CI probe artifact, which could not be downloaded from the audit environment; no log line records it |
+| `bubblewrap user-namespace probe` | jazzy | 24.04 | aarch64 | `untested` | — | `bwrap_userns_ok` is in the CI probe artifact, which could not be downloaded from the audit environment; no log line records it |
+| `rosbags typestore CDR round-trip (Stores.ROS2_HUMBLE and ROS2_JAZZY)` | humble | 22.04 | x86_64 | `verified` | ci run 50874353277 · job 157029209498 "core (humble, ubuntu-22.04)" · @3bae4b0 | `test_mixed_robot_interfaces_roundtrip[humble]` and `[jazzy]` PASSED; rosbags 0.11.11, Python 3.10.12; typestore only, no ROS 2 serialisation involved |
+| `rosbags typestore CDR round-trip (Stores.ROS2_HUMBLE and ROS2_JAZZY)` | jazzy | 24.04 | x86_64 | `verified` | ci run 50874353277 · job 157029209869 "core (jazzy, ubuntu-24.04)" · @3bae4b0 | `test_mixed_robot_interfaces_roundtrip[humble]` and `[jazzy]` PASSED; rosbags 0.11.11, Python 3.12.3; typestore only, no ROS 2 serialisation involved |
+| `rosbags typestore CDR round-trip (Stores.ROS2_HUMBLE and ROS2_JAZZY)` | humble | 22.04 | aarch64 | `verified` | ci run 50874353277 · job 157029209805 "core (humble, ubuntu-22.04-arm)" · @3bae4b0 | `test_mixed_robot_interfaces_roundtrip[humble]` and `[jazzy]` PASSED; rosbags 0.11.11, Python 3.10.12; typestore only, no ROS 2 serialisation involved |
+| `rosbags typestore CDR round-trip (Stores.ROS2_HUMBLE and ROS2_JAZZY)` | jazzy | 24.04 | aarch64 | `verified` | ci run 50874353277 · job 157029209727 "core (jazzy, ubuntu-24.04-arm)" · @3bae4b0 | `test_mixed_robot_interfaces_roundtrip[humble]` and `[jazzy]` PASSED; rosbags 0.11.11, Python 3.12.3; typestore only, no ROS 2 serialisation involved |
+| `rosbags vs ROS-generated type support (SensorFrame only)` | humble | 22.04 | x86_64 | `verified` | ci run 50874353277 · job 157029209498 "core (humble, ubuntu-22.04)" · @3bae4b0 | `test_crosscheck_against_ros2_generated_typesupport` PASSED on this job; at 3bae4b0 it covered `SensorFrame` only and always used the jazzy typestore, even on Humble |
+| `rosbags vs ROS-generated type support (SensorFrame only)` | jazzy | 24.04 | x86_64 | `verified` | ci run 50874353277 · job 157029209869 "core (jazzy, ubuntu-24.04)" · @3bae4b0 | `test_crosscheck_against_ros2_generated_typesupport` PASSED on this job; at 3bae4b0 it covered `SensorFrame` only and always used the jazzy typestore, even on Humble |
+| `rosbags vs ROS-generated type support (SensorFrame only)` | humble | 22.04 | aarch64 | `verified` | ci run 50874353277 · job 157029209805 "core (humble, ubuntu-22.04-arm)" · @3bae4b0 | `test_crosscheck_against_ros2_generated_typesupport` PASSED on this job; at 3bae4b0 it covered `SensorFrame` only and always used the jazzy typestore, even on Humble |
+| `rosbags vs ROS-generated type support (SensorFrame only)` | jazzy | 24.04 | aarch64 | `verified` | ci run 50874353277 · job 157029209727 "core (jazzy, ubuntu-24.04-arm)" · @3bae4b0 | `test_crosscheck_against_ros2_generated_typesupport` PASSED on this job; at 3bae4b0 it covered `SensorFrame` only and always used the jazzy typestore, even on Humble |
+| `rosbags vs ROS-generated type support (Detection, DetectionArray, SetMode req/resp, NavigateTrack goal/result/feedback)` | humble | 22.04 | x86_64 | `untested` | — | Parametrised cross-check added after run 50874353277; no CI run yet |
+| `rosbags vs ROS-generated type support (Detection, DetectionArray, SetMode req/resp, NavigateTrack goal/result/feedback)` | jazzy | 24.04 | x86_64 | `untested` | — | Parametrised cross-check added after run 50874353277; no CI run yet |
+| `rosbags vs ROS-generated type support (Detection, DetectionArray, SetMode req/resp, NavigateTrack goal/result/feedback)` | humble | 22.04 | aarch64 | `untested` | — | Parametrised cross-check added after run 50874353277; no CI run yet |
+| `rosbags vs ROS-generated type support (Detection, DetectionArray, SetMode req/resp, NavigateTrack goal/result/feedback)` | jazzy | 24.04 | aarch64 | `untested` | — | Parametrised cross-check added after run 50874353277; no CI run yet |
+| `rosbag2-storage-mcap (apt package presence)` | humble | 22.04 | x86_64 | `verified` | ci run 50874353277 · job 157029209498 "core (humble, ubuntu-22.04)" · @3bae4b0 | installed in the job log: `ros-humble-rosbag2-storage-mcap 0.15.17-1jammy.20261110.121520` (presence only; Humble: explicit apt step, Jazzy: pulled in by the setup-ros step) (D36) |
+| `rosbag2-storage-mcap (apt package presence)` | jazzy | 24.04 | x86_64 | `verified` | ci run 50874353277 · job 157029209869 "core (jazzy, ubuntu-24.04)" · @3bae4b0 | installed in the job log: `ros-jazzy-rosbag2-storage-mcap 0.26.11-1noble.20261105.125916` (presence only; Humble: explicit apt step, Jazzy: pulled in by the setup-ros step) (D36) |
+| `rosbag2-storage-mcap (apt package presence)` | humble | 22.04 | aarch64 | `verified` | ci run 50874353277 · job 157029209805 "core (humble, ubuntu-22.04-arm)" · @3bae4b0 | installed in the job log: `ros-humble-rosbag2-storage-mcap 0.15.17-1jammy.20261106.183346` (presence only; Humble: explicit apt step, Jazzy: pulled in by the setup-ros step) (D36) |
+| `rosbag2-storage-mcap (apt package presence)` | jazzy | 24.04 | aarch64 | `verified` | ci run 50874353277 · job 157029209727 "core (jazzy, ubuntu-24.04-arm)" · @3bae4b0 | installed in the job log: `ros-jazzy-rosbag2-storage-mcap 0.26.11-1noble.20261106.020513` (presence only; Humble: explicit apt step, Jazzy: pulled in by the setup-ros step) (D36) |
+| `mcap_recording write/read-back (`rosbag2_py`)` | humble | 22.04 | x86_64 | `untested` | — | `scripts/probe_compat.sh` runs this, but the result was only in the CI artifact JSON (download blocked) and was not asserted at 3bae4b0; probe now exits non-zero on failure under `CI=true`, so the next CI run is the first real evidence |
+| `mcap_recording write/read-back (`rosbag2_py`)` | jazzy | 24.04 | x86_64 | `untested` | — | `scripts/probe_compat.sh` runs this, but the result was only in the CI artifact JSON (download blocked) and was not asserted at 3bae4b0; probe now exits non-zero on failure under `CI=true`, so the next CI run is the first real evidence |
+| `mcap_recording write/read-back (`rosbag2_py`)` | humble | 22.04 | aarch64 | `untested` | — | `scripts/probe_compat.sh` runs this, but the result was only in the CI artifact JSON (download blocked) and was not asserted at 3bae4b0; probe now exits non-zero on failure under `CI=true`, so the next CI run is the first real evidence |
+| `mcap_recording write/read-back (`rosbag2_py`)` | jazzy | 24.04 | aarch64 | `untested` | — | `scripts/probe_compat.sh` runs this, but the result was only in the CI artifact JSON (download blocked) and was not asserted at 3bae4b0; probe now exits non-zero on failure under `CI=true`, so the next CI run is the first real evidence |
+| `zenoh-bridge-ros2dds (presence probe only)` | humble | 22.04 | x86_64 | `untested` | — | Not installed by the CI job; the probe only reports presence and no behaviour or lossy-link test exists (D35) |
+| `zenoh-bridge-ros2dds (presence probe only)` | jazzy | 24.04 | x86_64 | `untested` | — | Not installed by the CI job; the probe only reports presence and no behaviour or lossy-link test exists (D35) |
+| `zenoh-bridge-ros2dds (presence probe only)` | humble | 22.04 | aarch64 | `untested` | — | Not installed by the CI job; the probe only reports presence and no behaviour or lossy-link test exists (D35) |
+| `zenoh-bridge-ros2dds (presence probe only)` | jazzy | 24.04 | aarch64 | `untested` | — | Not installed by the CI job; the probe only reports presence and no behaviour or lossy-link test exists (D35) |
+| `rmw_zenoh (`rmw-zenoh-cpp`, presence probe only)` | humble | 22.04 | x86_64 | `untested` | — | Not installed by the CI job; the probe only reports presence and no behaviour or lossy-link test exists (D35) |
+| `rmw_zenoh (`rmw-zenoh-cpp`, presence probe only)` | jazzy | 24.04 | x86_64 | `untested` | — | Not installed by the CI job; the probe only reports presence and no behaviour or lossy-link test exists (D35) |
+| `rmw_zenoh (`rmw-zenoh-cpp`, presence probe only)` | humble | 22.04 | aarch64 | `untested` | — | Not installed by the CI job; the probe only reports presence and no behaviour or lossy-link test exists (D35) |
+| `rmw_zenoh (`rmw-zenoh-cpp`, presence probe only)` | jazzy | 24.04 | aarch64 | `untested` | — | Not installed by the CI job; the probe only reports presence and no behaviour or lossy-link test exists (D35) |
 
 ## MCAP Storage Requirement on Humble (D36)
 
@@ -107,7 +120,7 @@ Transitive dependencies resolved under Python `3.12.16` (from installed wheel `M
 | `apsw` | `3.55.0.0` | `any-OSI` (wheel `LICENSE` is zlib-style permissive) | Retain `LICENSE` in third-party notices |
 | `backports.zstd` | `1.9.0` | `PSF-2.0` | Only required for Python `< 3.14` |
 | `lz4` | `4.4.5` | `BSD License` classifier | Retain notice |
-| `numpy` | `2.5.5` | `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0` | `numpy 2.5.5` has `Requires-Python: >=3.12`; Python 3.10 environments (Ubuntu 22.04 / Humble) must resolve a Python-3.10-compatible `numpy` (untested here) |
+| `numpy` | `2.5.5` (Python 3.12), `2.2.6` (Python 3.10) | `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0` | `uv.lock` resolves `numpy 2.2.6` for Python 3.10; CI on Ubuntu 22.04 (Python 3.10.12) passed with it (run 50874353277, jobs 157029209498 and 157029209805) |
 | `ruamel.yaml` | `0.19.1` | `MIT` | Retain notice |
 | `typing_extensions` | `4.16.0` | `PSF-2.0` | Only required for Python `< 3.12` |
 
@@ -128,7 +141,7 @@ Tested against `examples/mixed_robot_ws/src/mixed_robot_interfaces/` (`SensorFra
 | Bounded sequences (`float32[<=4]`) | limitation | Parses cleanly, but `rosbags 0.11.11` does **not** enforce the upper bound when serializing/deserializing 5 elements |
 | Default field values (`int32 count 5`) | limitation | Parses cleanly, but default value is ignored in AST |
 | `wstring` in `.msg` | `unsupported` (limitation) | `rosbags 0.11.11` mis-parses `wstring` as a nested message `pkg/msg/wstring`; `RosbagsDecoder` flags these schemas as `definition_only` |
-| Cross-check against ROS 2 `rclpy.serialization` | `untested` | Test is implemented (`test_crosscheck_against_ros2_generated_typesupport`) and skipped until ROS 2 + `mixed_robot_interfaces` are built in CI |
+| Cross-check against ROS 2 `rclpy.serialization` | `SensorFrame` verified on 4 CI jobs; other types `untested` | See the matrix above; the test is now parametrised over all fixture messages, `SetMode` request/response and `NavigateTrack` goal/result/feedback and uses `ROS_DISTRO` |
 
 `RosbagsDecoder` also supports graceful fallback when `rosbags` is not installed (`definition_only` for recorded definitions, `unresolved` for unknown schemas) and includes a thin compatibility adapter for `rosbags` 0.9.x module-level APIs (`test_legacy_0_9_backend_adapter`).
 
@@ -151,7 +164,8 @@ Measurements include `RosbagsDecoder.decode()` end-to-end cost: CDR deserializat
 ## Reproducing Checks
 
 ```bash
-# Host compatibility probe (read-only JSON)
+# Host compatibility probe (read-only JSON). With ROS sourced and CI=true (or
+# KINEVIUM_REQUIRE_MCAP=1) it exits 2 if the MCAP write/read-back fails.
 bash -n scripts/probe_compat.sh && bash scripts/probe_compat.sh | python3 -m json.tool
 
 # Isolated rosbags decoder verification (does not modify uv.lock)

@@ -17,6 +17,7 @@ from kinevium_core.decoding.matrix import (
     is_feature_supported,
     normalize_arch,
     normalize_distro,
+    parse_matrix_markdown,
     resolve_entry,
 )
 from kinevium_core.decoding.mcap_check import (
@@ -51,5 +52,6 @@ __all__ = [
     "mcap_package_name",
     "normalize_arch",
     "normalize_distro",
+    "parse_matrix_markdown",
     "resolve_entry",
 ]
