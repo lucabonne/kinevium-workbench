@@ -148,8 +148,8 @@ Tested against `examples/mixed_robot_ws/src/mixed_robot_interfaces/` (`SensorFra
 | `.action` split (`NavigateTrack.action` → `Goal`, `Result`, `Feedback`) | `verified` (typestore round-trip) | Splits on `---`; `rosbags` preserves `/action/` |
 | `.idl` (`module`, `struct`, `_Constants`, `sequence<T, N>`, fixed array, `string<N>`, `@default`) | `verified` (typestore round-trip) | `@default` parses without error; default value is not populated in AST |
 | `RIHS01` type hashing | `verified` (format check) | `Store.hash_rihs01()` returns `RIHS01_<64hex>` on `rosbags` 0.10+/0.11+; disabled on legacy 0.9.x |
-| Bounded sequences (`float32[<=4]`) | limitation | Parses cleanly, but `rosbags 0.11.11` does **not** enforce the upper bound when serializing/deserializing 5 elements |
-| Default field values (`int32 count 5`) | limitation | Parses cleanly, but default value is ignored in AST |
+| Bounded sequences (`float32[<=4]`) | limitation | Parses cleanly, but `rosbags 0.11.11` does **not** enforce the upper bound when serializing/deserializing 5 elements. **Fallback:** decode every recorded element and show it as recorded; nothing is truncated or dropped, and the bound is not checked or reported (`test_rosbags_limitation_fallbacks`) |
+| Default field values (`int32 count 5`) | limitation | Parses cleanly, but default value is ignored in AST. **Fallback:** none needed for decoding; CDR carries every field, so the recorded value is always shown (`test_rosbags_limitation_fallbacks`) |
 | `wstring` in `.msg` | `unsupported` (limitation) | `rosbags 0.11.11` mis-parses `wstring` as a nested message `pkg/msg/wstring`; `RosbagsDecoder` flags these schemas as `definition_only` |
 | Cross-check against ROS 2 `rclpy.serialization` | `verified` on 4 CI jobs | See the matrix above; the test is parametrised over all fixture messages, `SetMode` request/response and `NavigateTrack` goal/result/feedback and uses `ROS_DISTRO` |
 
