@@ -1,0 +1,17 @@
+# Local pre-commit hooks for KINEVIUM (design §9.4, D58, D71).
+# Install once with: pre-commit install
+repos:
+  - repo: local
+    hooks:
+      - id: kinevium-credential-leaks
+        name: Check staged files for credential leaks
+        entry: python3 scripts/check_credential_leaks.py --staged
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+      # Optional local Python lint reminder (enforced in CI via uv):
+      # - id: ruff-check
+      #   name: ruff check
+      #   entry: uv run --locked ruff check
+      #   language: system
+      #   types: [python]
