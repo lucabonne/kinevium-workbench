@@ -1,6 +1,6 @@
 # Threat model
 
-> **Status:** Phase 0 baseline (21 December 2026) — Issue [#9](https://github.com/lucabonne/kinevium-workbench/issues/9). Aligned with design specification v0.12. Every security-relevant decision (D29–D72) in the [design document](../design.md) maps to at least one row in §4. Controls marked `Open` are not yet implemented or verified; `Phase 0 Prototype` indicates baseline code exists in the repository without completed negative-test evidence.
+> **Status:** Phase 0 baseline (21 December 2026) — Issue [#9](https://github.com/lucabonne/kinevium-workbench/issues/9). Aligned with design specification v0.13. Every security-relevant decision (D29–D72) in the [design document](../design.md) maps to at least one row in §4. Controls marked `Open` are not yet implemented or verified; `Phase 0 Prototype` indicates baseline code exists in the repository without completed negative-test evidence.
 
 > **Not a safety system or an external audit.** KINEVIUM is a development and inspection tool, not a certified safety controller, emergency stop, or actuator interlock. "Security review" means documented self-review, automated scans, and a public call for review before 1.0 (D56); see §6.
 
@@ -122,6 +122,23 @@ Use STRIDE (`Spoofing`, `Tampering`, `Repudiation`, `Information disclosure`, `D
 | T-053 | 10 | Elevation / Spoofing: Containerized hardware target drops hardware approval gate, mounts arbitrary host roots, or enables `--privileged` | Both | Keep `Target.kind`, `Target.environment`, and `ExecutionEnvironment.kind` separate so remote hardware in a container keeps full hardware approvals; never mount arbitrary project roots, auto-install Docker, or run `--privileged`; reference Docker `--network host`, Podman rootless best effort | §4.4, §9.1 / D43, D53, D69 | D69 regression test #3 (§17.2) + container fixture policy checks (Phase 4) | Open |
 | T-054 | Cross-cutting (all) | Safety / Elevation: User or integrator relies on KINEVIUM UI, stop command, approvals, or leases as a physical safety controller, emergency stop, or actuator interlock | Both | Explicit scope/non-goal disclaimers in docs, `SECURITY.md`, UI onboarding, and approval cards; stop treated as mutation (can halt required control); physical safety controls remain strictly independent hardware/operator responsibilities | §1, §9.2, §9.3, §9.5 / D17, D56 | Documentation & UI copy check during Phase 0/4/8 reviews; no safety-controller claims anywhere | Open |
 | T-055 | Cross-cutting (supply chain / governance) | Tampering / Supply chain: Compromised dependency, lockfile drift, tampered release asset, unreviewed merge to `main`, or overstated security/support claim | Both | Locked deps (`uv.lock`, `pnpm-lock.yaml --frozen-lockfile`), CI secret/vuln/licence scans, CodeQL, SBOM, Dependabot, published release `SHA256SUMS`, no auto-installed updates/plug-ins; protected `main` (`ci-ok`, `DCO`, `Validate PR title`, squash-only, DCO sign-off, peer review on security PRs); honest D56/D72 status reporting; real hardware validation across 4 reference combos; TMview/name checks pre-1.0 | §15.2, §15.4, §15.5, §17.2, §18.1–§18.2 / D37, D49, D56, D61, D62, D63, D64, D65, D66, D72 | Issue #18 CI scans + SBOM; repo ruleset/DCO verification; Phase 8 `SHA256SUMS` & TMview checks; D72 regression test #6 | Open |
+| T-056 | 4, 8 | Repudiation / Elevation: Connectivity (or the mutation lease) is lost after a privileged operation (approval consumed, lease granted, command dispatched) and the operation is retried blindly, duplicated, or assumed to have stopped | Both | Intent journalled before dispatch; the target-side agent returns a receipt keyed by operation ID; after a disconnect the operation is marked `unknown`, the receipt is queried and reconciled before any further attempt; no automatic retry or re-dispatch of physical operations, approvals are single-use and not revived by reconnect; conflicting mutations blocked until reconciled; independent physical safety controls unaffected | §9.5, §12 / D41, D70; v0.13 §20.1 ("Remote mutation: Disconnect after dispatch. Query the receipt before any further attempt") | Planned (P0-01 / E01; E15 for target binding): drop the link after dispatch and after lease grant on a fake agent; assert one execution, state `unknown` until the receipt is queried, zero automatic re-dispatch. Related existing coverage is only app-to-core command reconciliation (T-019, PR #28); no remote-disconnect test exists on any open Phase 0 branch | Open |
+
+### 4.0 Mapping to v0.13 task and scenario IDs
+
+Light mapping of the main rows to the v0.13 §22.1 tasks (`P0-xx`) and scenarios (`E01`–`E07`). Rows not listed belong to later phases (Phase 2 onwards) and are mapped when those tasks start.
+
+| Task | Scenario | Threat rows |
+|---|---|---|
+| P0-01 (trust boundaries; includes loss of connectivity during a privileged action) | E01 | all rows; T-047, T-048, T-056 for connectivity loss |
+| P0-02, P0-13 (model, wire types, app and core connection) | E02 | T-018, T-019, T-021 |
+| P0-05 (trust and exclusions) | E04 | T-004, T-010, T-046 |
+| P0-06 (restrict Git reads) | E04 | T-001, T-012 |
+| P0-07 (file grants in bwrap) | E05 | T-005, T-039, T-040, T-041 |
+| P0-08, P0-09 (Ubuntu library isolation, pairing) | E06 | T-002, T-003, T-029, T-030, T-031, T-032, T-033 |
+| P0-12 (desktop secrets) | E04 | T-049, T-050, T-051 |
+| P0-14 (evidence collection, scans, SBOM) | E01 | T-055 |
+| P0-10, P0-11 (rosbags, storage and network options) | E07 | T-014, T-038, T-043 |
 
 ### 4.1 Decision coverage index (D29–D72)
 
@@ -140,8 +157,8 @@ Every security-relevant decision from design v0.12 maps to §4 above:
 | D37 | T-055 | D52 | T-003 | D67 | T-010, T-046 |
 | D38 | T-011, T-024 | D53 | T-052, T-053 | D68 | T-015, T-036 |
 | D39 | T-022, T-027 | D54 | T-023, T-028 | D69 | T-021, T-025, T-026, T-036, T-052, T-053 |
-| D40 | T-025, T-031 | D55 | T-011 | D70 | T-018, T-019 |
-| D41 | T-047, T-048 | D56 | T-054, T-055, §6 | D71 | T-049, T-050, T-051 |
+| D40 | T-025, T-031 | D55 | T-011 | D70 | T-018, T-019, T-056 |
+| D41 | T-047, T-048, T-056 | D56 | T-054, T-055, §6 | D71 | T-049, T-050, T-051 |
 | D42 | T-046, T-048 | D57 | T-031 | D72 | T-014, T-038, T-055 |
 | D43 | T-026, T-052, T-053 | D58 | T-049, T-050, T-051 | | |
 
@@ -176,3 +193,4 @@ Per §15.4, high-risk unmitigated defects in relevant security boundaries block 
 | Date | Reviewer(s) | Scope | Findings / Outcome |
 |---|---|---|---|
 | 21 December 2026 | Phase 0 baseline draft (pending maintainer sign-off by Luca Bonetti & Davide Martinelli) | Initial complete threat model aligned to design v0.12 (repo base commit `4681542`, Issue #9): assets, 10 trust boundaries, `T-001`–`T-055` covering D29–D72, residual risks `R-001`–`R-014` | **Baseline established; no security gate passed yet.** `T-016`/`T-017` marked `Phase 0 Prototype` based on existing `app/electron/main.mjs`, `app/electron/preload.cjs`, and `app/index.html` skeleton only (IPC validation and XSS/Markdown sanitization tests remain open). All other threats remain `Open` pending Phase 0 prototypes, negative tests, and CI scan/SBOM evidence (Issues #3, #4, #6, #7, #10, #11, #13, #14, #15, #16, #17, #18). Next planned reviews: Phase 0 exit review, Phase 4 remote/lease/container enablement review, and Phase 8 pre-1.0 self-review + public call for review. |
+| 21 December 2026 | Documentation update (pending maintainer sign-off) | Re-aligned to design v0.13; added `T-056` (loss of connectivity during a privileged action, P0-01 / E01) and the task/scenario mapping in §4.0 | `T-056` is `Open`: its failure test is planned and no existing test covers remote disconnect after dispatch |
