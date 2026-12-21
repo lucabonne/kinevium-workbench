@@ -423,10 +423,32 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  findings-register:
+    name: Findings register present
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check docs/security/findings.md exists and has table rows
+        shell: bash
+        run: |
+          set -euo pipefail
+          f=docs/security/findings.md
+          if [ ! -f "$f" ]; then
+            echo "::error file=$f::Findings register is missing (design 15.4: findings need owners, severity and a decision)."
+            exit 1
+          fi
+          # Data rows: table lines starting with an ID cell such as "| SEC-001 |".
+          rows="$(grep -cE '^\| SEC-[0-9]+ \|' "$f" || true)"
+          if [ "$rows" -lt 1 ]; then
+            echo "::error file=$f::Findings register has no finding rows."
+            exit 1
+          fi
+          echo "Findings register has $rows rows."
+
   security-ok:
     name: security-ok
     if: always()
-    needs: [secrets, python-deps, app-deps, sbom]
+    needs: [secrets, python-deps, app-deps, sbom, findings-register]
     runs-on: ubuntu-latest
     steps:
       - name: Summarize security jobs
