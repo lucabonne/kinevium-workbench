@@ -61,6 +61,7 @@ jobs:
   core:
     name: core (${{ matrix.distro }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -122,11 +123,10 @@ jobs:
             set +u
             source /opt/ros/${{ matrix.distro }}/setup.bash
             set -u
-            colcon build \
+            colcon --log-base log_examples build \
               --base-paths examples/mixed_robot_ws/src \
               --build-base build_examples \
-              --install-base install_examples \
-              --log-base log_examples
+              --install-base install_examples
             echo "built=true" >> "$GITHUB_OUTPUT"
           else
             echo "Skipping examples/mixed_robot_ws/src (no package.xml files yet)."
@@ -165,7 +165,8 @@ jobs:
           assert major >= 2, f"Expected pydantic>=2, got {pydantic.__version__}"
           print(f"Verified pydantic {pydantic.__version__} alongside rclpy")
           EOF
-          PYTHONPATH="${PWD}/core/kinevium_core:${PYTHONPATH:-}" \
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+            PYTHONPATH="${PWD}/core/kinevium_core:${PYTHONPATH:-}" \
             .core-venv/bin/python -m pytest core/kinevium_core/test -v
       - name: Run compatibility probe (if present)
         id: probe
@@ -217,6 +218,12 @@ jobs:
         run: pnpm check
       - name: Build
         run: pnpm build
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.10"
+      - name: Install Python core runtime for app integration tests
+        working-directory: .
+        run: uv sync --group dev --locked
       - name: Node tests (if present)
         shell: bash
         run: |
