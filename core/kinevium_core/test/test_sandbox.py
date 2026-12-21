@@ -26,8 +26,27 @@ from kinevium_core.sandbox import (
     verify_mount_snapshot,
 )
 
-# Prefer system Python because /usr is mounted read-only inside the sandbox.
-SANDBOX_PYTHON = "/usr/bin/python3"
+# Prefer system Python because /usr is mounted read-only inside the sandbox. Resolve it:
+# on some hosts /usr/bin/python3 links through /etc/alternatives, which is not mounted.
+SANDBOX_PYTHON = os.path.realpath("/usr/bin/python3")
+
+# Everything ``bwrap --dev`` creates; see the sandbox module docstring.
+MINIMAL_DEV_NODES = {
+    "core",
+    "fd",
+    "full",
+    "null",
+    "ptmx",
+    "pts",
+    "random",
+    "shm",
+    "stderr",
+    "stdin",
+    "stdout",
+    "tty",
+    "urandom",
+    "zero",
+}
 
 
 def _make_fake_bwrap(tmp_path: Path, *, probe_exit: int, probe_stderr: str = "") -> Path:
@@ -136,6 +155,9 @@ def test_argv_audit_deny_by_default(tmp_path: Path) -> None:
     assert "--size" in argv and argv[argv.index("--size") + 1] == str(8 * 1024 * 1024)
     assert "--tmpfs" in argv and argv[argv.index("--tmpfs") + 1] == "/tmp"  # noqa: S108
     assert "--chdir" in argv and argv[argv.index("--chdir") + 1] == "/tmp"  # noqa: S108
+
+    assert [argv[i + 1] for i, a in enumerate(argv) if a == "--remount-ro"] == ["/dev", "/"]
+    assert "--dev-bind" not in argv
 
     ro_binds = _ro_bind_pairs(argv)
     assert ("/", "/") not in ro_binds
@@ -652,3 +674,71 @@ def test_real_bwrap_evaluate_launch_json_roundtrip(tmp_path: Path) -> None:
         ],
     )
     assert result == payload
+
+
+def test_real_bwrap_single_file_grant_and_minimal_dev(tmp_path: Path) -> None:
+    probe = probe_bwrap_isolation()
+    if not probe.available:
+        _bwrap_unavailable(probe.reason)
+
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    selected = workspace / "selected.launch.py"
+    selected.write_text("# selected\n", encoding="utf-8")
+    sibling = workspace / "sibling.txt"
+    sibling.write_text("SIBLING\n", encoding="utf-8")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("OUTSIDE\n", encoding="utf-8")
+    escape = workspace / "escape.txt"
+    escape.symlink_to(outside)
+
+    policy = SandboxPolicy(granted_ro_paths=(selected,), allowed_roots=(selected,))
+    code = f"""
+import json, os, stat
+
+def attempt(path, mode="r"):
+    try:
+        with open(path, mode) as f:
+            return f.read() if mode == "r" else "ok"
+    except OSError as exc:
+        return exc.errno
+
+report = {{
+    "selected": attempt({str(selected)!r}),
+    "parent": os.listdir({str(workspace)!r}),
+    "grandparent": os.listdir({str(tmp_path)!r}),
+    "sibling": attempt({str(sibling)!r}),
+    "escape_present": os.path.lexists({str(escape)!r}),
+    "escape": attempt({str(escape)!r}),
+    "outside": attempt({str(outside)!r}),
+    "dev": os.listdir("/dev"),
+    "pts": os.listdir("/dev/pts"),
+    "shm": os.listdir("/dev/shm"),
+    "char": [n for n in os.listdir("/dev") if stat.S_ISCHR(os.lstat("/dev/" + n).st_mode)],
+    "block": [n for n in os.listdir("/dev") if stat.S_ISBLK(os.lstat("/dev/" + n).st_mode)],
+    "kcore": attempt("/dev/core"),
+    "writes": {{p: attempt(p, "w") for p in ("/x", "/dev/x", "/dev/shm/x")}},
+    "dev_null_write": attempt("/dev/null", "w"),
+    "tmp_write": attempt("/tmp/x", "w"),
+}}
+print(json.dumps(report))
+"""
+    report = evaluate_launch_json(policy, [SANDBOX_PYTHON, "-c", code])
+
+    assert report["selected"] == "# selected\n"
+    assert report["parent"] == [selected.name]
+    assert report["grandparent"] == [workspace.name]
+    assert report["sibling"] == errno.ENOENT
+    assert report["escape_present"] is False
+    assert report["escape"] == errno.ENOENT
+    assert report["outside"] == errno.ENOENT
+    assert set(report["dev"]) == MINIMAL_DEV_NODES
+    assert not {"sda", "sda1", "vda", "mem", "kmem", "kmsg", "port"} & set(report["dev"])
+    assert set(report["char"]) == {"full", "null", "random", "tty", "urandom", "zero"}
+    assert report["block"] == []
+    assert report["pts"] == ["ptmx"]
+    assert report["shm"] == []
+    assert isinstance(report["kcore"], int) or report["kcore"] == ""
+    assert set(report["writes"].values()) == {errno.EROFS}, report["writes"]
+    assert report["dev_null_write"] == "ok"
+    assert report["tmp_write"] == "ok"
