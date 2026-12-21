@@ -575,6 +575,117 @@ describe('CoreManager mixed-version handling (fake WebSocket)', () => {
   });
 });
 
+describe('Main-to-renderer event order keeps the view live (D70, E02)', () => {
+  // A scriptable fake core: every auth or request_snapshot gets a hello (auth only) and a
+  // snapshot on a fresh stream_id, as the real core does (ws_server assigns uuid4 per snapshot).
+  function scriptedCore() {
+    let streams = 0;
+    return class ScriptedWebSocket {
+      readyState = 0;
+      #listeners = new Map();
+      constructor() {
+        queueMicrotask(() => {
+          this.readyState = 1;
+          this.#emit('open', {});
+        });
+      }
+      addEventListener(type, fn) {
+        this.#listeners.set(type, [...(this.#listeners.get(type) ?? []), fn]);
+      }
+      #emit(type, event) {
+        for (const fn of this.#listeners.get(type) ?? []) fn(event);
+      }
+      #snapshot() {
+        streams += 1;
+        const msg = { msg_type: 'snapshot', stream_id: `stream-${streams}`, seq: 1, model: makeModel(1) };
+        this.#emit('message', { data: JSON.stringify(msg) });
+      }
+      send(raw) {
+        const msg = JSON.parse(raw);
+        if (msg.msg_type === 'auth') {
+          queueMicrotask(() => {
+            this.#emit('message', { data: JSON.stringify(helloFor('1.0')) });
+            this.#snapshot();
+          });
+        } else if (msg.msg_type === 'request_snapshot') {
+          queueMicrotask(() => this.#snapshot());
+        }
+      }
+      close() {
+        this.readyState = 3;
+      }
+    };
+  }
+
+  // Feed CoreManager events to a renderer CoreClient exactly as App.svelte does.
+  function wireRenderer(manager, events) {
+    const client = new CoreClient();
+    manager.on('status', (status) => {
+      events.push(['status', status.streamId]);
+      client.hydrateFromStatus(status);
+    });
+    manager.on('protocol-message', (msg) => {
+      events.push([msg.msg_type, msg.stream_id ?? null]);
+      for (const cmd of client.handleMessage(msg)) {
+        if (cmd.msg_type === 'request_snapshot') manager.requestSnapshot();
+      }
+    });
+    return client;
+  }
+
+  async function settle() {
+    for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
+  }
+
+  it('forwards a snapshot before the status that carries its stream_id', async () => {
+    const events = [];
+    const manager = new CoreManager({
+      WebSocketImpl: scriptedCore(),
+      externalEndpoint: { host: '127.0.0.1', port: 65000, token: crypto.randomBytes(24).toString('base64url') },
+    });
+    wireRenderer(manager, events);
+    try {
+      await manager.start();
+      await settle();
+      const snapAt = events.findIndex(([kind, id]) => kind === 'snapshot' && id === 'stream-1');
+      const statusAt = events.findIndex(([kind, id]) => kind === 'status' && id === 'stream-1');
+      assert.ok(snapAt >= 0 && statusAt >= 0, JSON.stringify(events));
+      assert.ok(snapAt < statusAt, `snapshot must reach the renderer first: ${JSON.stringify(events)}`);
+    } finally {
+      await manager.stop();
+    }
+  });
+
+  it('renderer is connected and not stale after the first and a requested snapshot', async () => {
+    const events = [];
+    const manager = new CoreManager({
+      WebSocketImpl: scriptedCore(),
+      externalEndpoint: { host: '127.0.0.1', port: 65000, token: crypto.randomBytes(24).toString('base64url') },
+    });
+    const client = wireRenderer(manager, events);
+    try {
+      await manager.start();
+      await settle();
+      let view = client.getSnapshot();
+      assert.equal(view.state, 'connected', JSON.stringify(view.lastError));
+      assert.equal(view.stale, false);
+      assert.equal(view.streamId, 'stream-1');
+
+      manager.requestSnapshot();
+      await settle();
+      view = client.getSnapshot();
+      assert.equal(view.state, 'connected', JSON.stringify(view.lastError));
+      assert.equal(view.stale, false);
+      assert.equal(view.streamId, 'stream-2');
+      assert.equal(manager.getStatus().streamId, 'stream-2');
+      // Exactly one snapshot per request: no resynchronisation loop.
+      assert.equal(events.filter(([kind]) => kind === 'snapshot').length, 2);
+    } finally {
+      await manager.stop();
+    }
+  });
+});
+
 describe('Core restart never replays commands (P0-13 / E02, D70)', () => {
   function recordingWebSocket() {
     return class RecordingWebSocket {

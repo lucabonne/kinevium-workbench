@@ -264,6 +264,13 @@ jobs:
           else
             echo "Skipping Node tests (no app/test/*.test.mjs files yet)."
           fi
+      - name: Electron launch test (headless)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fetch the Electron binary if the package manager skipped its download step.
+          node -e "require('electron')" >/dev/null 2>&1 || node node_modules/electron/install.js
+          xvfb-run -a pnpm test:e2e
 
   ci-ok:
     name: ci-ok
