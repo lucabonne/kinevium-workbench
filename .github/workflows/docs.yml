@@ -18,7 +18,7 @@ jobs:
       - run: uvx --with mkdocs-material mkdocs build --strict
       # GitHub Pages needs a public repository on the free plan; deploy only once public.
       - if: github.event_name == 'push' && !github.event.repository.private
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
