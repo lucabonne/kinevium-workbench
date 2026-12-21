@@ -179,8 +179,36 @@ export class CoreManager extends EventEmitter {
     };
   }
 
+  // While a core message is being handled, status updates are held and sent once, after the
+  // message itself has been forwarded. The renderer validates each snapshot's stream_id against
+  // what it has seen (D70); a status carrying the new stream_id must not arrive first, or the
+  // renderer rejects the fresh snapshot as a replay and stays "resynchronising".
+  #holdStatus = false;
+  #statusHeld = false;
+
   #emitStatus() {
+    if (this.#holdStatus) {
+      this.#statusHeld = true;
+      return;
+    }
     this.emit('status', this.getStatus());
+  }
+
+  #forwardProtocolMessage(msg, token) {
+    let safeMsg;
+    this.#holdStatus = true;
+    try {
+      safeMsg = this.#handleProtocolMessage(msg, token);
+    } finally {
+      this.#holdStatus = false;
+    }
+    if (safeMsg) {
+      this.emit('protocol-message', safeMsg);
+    }
+    if (this.#statusHeld) {
+      this.#statusHeld = false;
+      this.#emitStatus();
+    }
   }
 
   #setDisconnected(reason) {
@@ -446,10 +474,7 @@ export class CoreManager extends EventEmitter {
           return;
         }
 
-        const safeMsg = this.#handleProtocolMessage(msg, token);
-        if (safeMsg) {
-          this.emit('protocol-message', safeMsg);
-        }
+        this.#forwardProtocolMessage(msg, token);
 
         if (msg?.msg_type === 'snapshot' && this.#state === 'connected') {
           resolveOnce();
