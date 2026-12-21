@@ -26,14 +26,14 @@ Thanks for helping. This page covers setup, the workflow and the rules every cha
 |---|---|
 | Ubuntu + ROS 2 | 22.04 + Humble, or 24.04 + Jazzy |
 | [uv](https://docs.astral.sh/uv/) | current |
-| Node.js | 20 LTS or newer |
-| pnpm | 9 (`corepack enable`) |
+| Node.js | 22 |
+| pnpm | version pinned in `app/package.json` (`corepack enable`) |
 | `bwrap` (bubblewrap) | from apt, for sandbox work |
 
 ### Python tooling
 
 ```bash
-uv sync --group dev          # creates .venv with ruff, mypy, pytest, pydantic
+uv sync --group dev --locked  # creates .venv with ruff, mypy, pytest, pydantic
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy core/kinevium_core/kinevium_core core/kinevium_agent/kinevium_agent
@@ -44,7 +44,7 @@ Code must run on **Python 3.10** (Humble's floor): ruff enforces `target-version
 ### ROS packages
 
 ```bash
-source /opt/ros/$ROS_DISTRO/setup.bash
+source /opt/ros/$ROS_DISTRO/setup.bash   # use the ROS system Python for colcon
 colcon build --base-paths core --symlink-install
 source install/setup.bash
 colcon test --base-paths core && colcon test-result --verbose
@@ -56,13 +56,14 @@ The agent uses Ubuntu's `python3-websockets` and `python3-cryptography` (apt), n
 
 ```bash
 cd app
-pnpm install
-pnpm dev        # Vite dev server + Electron
+pnpm install --frozen-lockfile
 pnpm check      # svelte-check + tsc
+pnpm build
+pnpm dev        # Vite dev server + Electron
 pnpm dist       # AppImage for x64 and arm64 in app/release/
 ```
 
-Commit `app/pnpm-lock.yaml` and `uv.lock` whenever dependencies change; CI uses them when present.
+Commit `app/pnpm-lock.yaml` and `uv.lock` whenever dependencies change; builds are locked (`--locked`, `--frozen-lockfile`). This sequence is the developer workflow (design §15.2); it does not authorise building a workspace opened in the app.
 
 ### Docs
 

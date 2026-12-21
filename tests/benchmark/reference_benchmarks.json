@@ -1,0 +1,360 @@
+{
+  "schema_version": 1,
+  "design_revision": "v0.12",
+  "created_date": "2026-12-21",
+  "status": "target_unmeasured",
+  "disclaimer": "All numeric requirements in this file are proposed engineering targets from design v0.12 (§10.3, §14.1-§14.3, §15.5), NOT verified performance or compatibility claims. Do not advertise them as measured or guaranteed until validated on reference hardware in Phase 8.",
+  "ci_policy": {
+    "separate_from_unit_ci": true,
+    "gate_fps_on_ci_virtual_gpus": false,
+    "rationale": "Avoid flaky frame-rate or latency gating on arbitrary CI virtual GPUs. Run benchmarks on dedicated reference hardware or compare dedicated performance jobs against established baselines for the same host."
+  },
+  "reference_platforms": [
+    {
+      "id": "humble-ubuntu2204-x86_64",
+      "os": "Ubuntu 22.04",
+      "ros_distro": "humble",
+      "python_version": "3.10",
+      "arch": "x86_64",
+      "hardware_class": "Native Ubuntu 22.04 workstation",
+      "tier": "primary_reference",
+      "status": "target_unmeasured"
+    },
+    {
+      "id": "jazzy-ubuntu2404-x86_64",
+      "os": "Ubuntu 24.04",
+      "ros_distro": "jazzy",
+      "python_version": "3.12",
+      "arch": "x86_64",
+      "hardware_class": "Native Ubuntu 24.04 workstation",
+      "tier": "primary_reference",
+      "status": "target_unmeasured"
+    },
+    {
+      "id": "humble-ubuntu2204-arm64",
+      "os": "Ubuntu 22.04 (JetPack 6)",
+      "ros_distro": "humble",
+      "python_version": "3.10",
+      "arch": "arm64",
+      "hardware_class": "NVIDIA Jetson with JetPack 6",
+      "tier": "primary_reference",
+      "unsupported_notes": "JetPack 5 (Ubuntu 20.04) is not supported.",
+      "status": "target_unmeasured"
+    },
+    {
+      "id": "jazzy-ubuntu2404-arm64",
+      "os": "Ubuntu 24.04",
+      "ros_distro": "jazzy",
+      "python_version": "3.12",
+      "arch": "arm64",
+      "hardware_class": "Raspberry Pi 4 or 5 with Ubuntu 24.04",
+      "tier": "primary_reference",
+      "status": "target_unmeasured"
+    }
+  ],
+  "system_requirements_targets": {
+    "status": "target_unmeasured",
+    "desktop_minimum": {
+      "cpu_cores": 4,
+      "architectures": ["x86_64", "arm64"],
+      "ram_mb": 4096,
+      "free_storage_gb": 2,
+      "storage_notes": "Excludes ROS installation, project/build directories, and recordings.",
+      "graphics": "Integrated GPU or compatible renderer; CPU fallback best effort",
+      "resolution": "1280x720"
+    },
+    "desktop_recommended": {
+      "cpu_cores": 8,
+      "architectures": ["x86_64", "arm64"],
+      "ram_mb": 16384,
+      "free_storage_gb": 20,
+      "storage_type": "SSD",
+      "graphics": "Integrated or dedicated GPU with working Linux graphics driver",
+      "resolution": "1920x1080"
+    },
+    "remote_agent_minimum": {
+      "cpu_cores": 1,
+      "cpu_cores_upper_typical": 2,
+      "architectures": ["x86_64", "arm64"],
+      "gpu_required_for_basic_monitoring": false,
+      "incremental_ram_mb_max": 150,
+      "ram_notes": "Passive reference observation only; excludes ROS middleware and recording/decoding buffers."
+    }
+  },
+  "methodology": {
+    "required_statistics": ["median", "p95", "min", "max"],
+    "default_latency_warmup_iterations": 5,
+    "default_latency_sample_size": 30,
+    "default_rate_warmup_seconds": 5,
+    "default_memory_window_seconds": 60,
+    "default_memory_trials": 3,
+    "rate_low_reference_tool": "ros2 topic hz",
+    "rate_low_conditions": "Identical QoS profile, identical observation point, and steady reference stream; target agreement within ~5% is not a general guarantee for lossy, bursty, or saturated links.",
+    "required_run_metadata": [
+      "commit_sha",
+      "platform_profile_id",
+      "os_release",
+      "kernel_version",
+      "cpu_model",
+      "ram_total_mb",
+      "gpu_model",
+      "display_resolution",
+      "ros_distro",
+      "rmw_implementation",
+      "python_version",
+      "dependency_versions",
+      "power_governor",
+      "reviewer",
+      "measured_at"
+    ]
+  },
+  "fixtures": {
+    "synthetic_graph_500_2000": {
+      "description": "Synthetic ROS graph fixture with 500 runtime/source nodes (typical graph projection) and 2,000 visible directed connections including feedback loops, namespace groups, and pinned nodes.",
+      "nodes": 500,
+      "edges": 2000,
+      "includes_feedback_loops": true,
+      "includes_pinned_nodes": true,
+      "status": "target_unmeasured"
+    },
+    "mixed_robot_ws": {
+      "description": "Generic Python + C++ colcon fixture under examples/mixed_robot_ws for incremental file re-analysis and dependency cache checks.",
+      "path": "examples/mixed_robot_ws",
+      "status": "target_unmeasured"
+    },
+    "indexed_reference_session": {
+      "description": "Recorded session with 10 s graph keyframes, sequenced deltas, SQLite events.sqlite index, and MCAP storage.",
+      "keyframe_interval_s": 10,
+      "storage_format": "mcap",
+      "status": "target_unmeasured"
+    },
+    "steady_reference_topic_stream": {
+      "description": "Steady-rate synthetic topic publisher for RATE_LOW comparison against ros2 topic hz under identical QoS and observation point.",
+      "illustrative_rates_hz": [30, 100],
+      "status": "target_unmeasured"
+    },
+    "heavy_preview_stream": {
+      "description": "High-bandwidth topic fixture to verify preview throttling and bounded payload caps (no blanket guarantee that 500 nodes each stream video).",
+      "illustrative_uncompressed_rgb_example": {
+        "resolution": "1920x1080",
+        "bytes_per_pixel": 3,
+        "rate_hz": 30,
+        "approx_mb_per_s": 186.624,
+        "approx_gb_per_hour_decimal": 672
+      },
+      "status": "target_unmeasured"
+    },
+    "multi_domain_sim": {
+      "description": "Multiple isolated ROS domain contexts with duplicate FQNs and concurrent collectors.",
+      "status": "target_unmeasured"
+    }
+  },
+  "benchmarks": [
+    {
+      "id": "synthetic_graph_scale",
+      "name": "Responsive synthetic graph size",
+      "fixture_id": "synthetic_graph_500_2000",
+      "metric": "supported_visible_graph_elements",
+      "unit": "nodes_and_edges",
+      "target_operator": "gte",
+      "target_value": {
+        "nodes": 500,
+        "edges": 2000
+      },
+      "design_ref": "§14.3",
+      "warmup": { "iterations": 5 },
+      "sample_size": 30,
+      "statistics": ["median", "p95"],
+      "ci_gating": false,
+      "status": "target_unmeasured",
+      "measured_values": null,
+      "notes": "Above ~150 visible nodes, namespace/launch groups collapse and label detail reduces by default (§3.3)."
+    },
+    {
+      "id": "graph_update_visible_latency",
+      "name": "Graph observation/update visible latency",
+      "fixture_id": "synthetic_graph_500_2000",
+      "metric": "observation_to_render_ms",
+      "unit": "ms",
+      "target_operator": "lte",
+      "target_value": 2000,
+      "design_ref": "§14.3",
+      "warmup": { "iterations": 5 },
+      "sample_size": 30,
+      "statistics": ["median", "p95"],
+      "ci_gating": false,
+      "status": "target_unmeasured",
+      "measured_values": null,
+      "notes": "Measured in reference local setup from graph change emission to rendered UI update."
+    },
+    {
+      "id": "navigation_fps",
+      "name": "Graph pan/zoom navigation frame rate",
+      "fixture_id": "synthetic_graph_500_2000",
+      "metric": "frames_per_second",
+      "unit": "fps",
+      "target_operator": "lte_up_to",
+      "target_value": 60,
+      "design_ref": "§14.3",
+      "warmup": { "seconds": 5 },
+      "sample_size": 30,
+      "statistics": ["median", "p95"],
+      "ci_gating": false,
+      "status": "target_unmeasured",
+      "measured_values": null,
+      "notes": "Up to 60 FPS target on reference hardware with working Linux GPU driver; never gated on CI virtual GPUs."
+    },
+    {
+      "id": "incremental_node_relayout",
+      "name": "Incremental new-node relayout duration",
+      "fixture_id": "synthetic_graph_500_2000",
+      "metric": "relayout_duration_ms",
+      "unit": "ms",
+      "target_operator": "lt",
+      "target_value": 300,
+      "design_ref": "§14.3",
+      "warmup": { "iterations": 5 },
+      "sample_size": 30,
+      "statistics": ["median", "p95"],
+      "ci_gating": false,
+      "status": "target_unmeasured",
+      "measured_values": null,
+      "notes": "Existing pinned node positions must remain preserved; evaluated in ELK Web Worker."
+    },
+    {
+      "id": "indexed_session_seek",
+      "name": "Indexed recorded-session seek latency",
+      "fixture_id": "indexed_reference_session",
+      "metric": "seek_to_rendered_state_ms",
+      "unit": "ms",
+      "target_operator": "lt",
+      "target_value": 1000,
+      "design_ref": "§10.5, §14.3",
+      "warmup": { "iterations": 5 },
+      "sample_size": 30,
+      "statistics": ["median", "p95"],
+      "ci_gating": false,
+      "status": "target_unmeasured",
+      "measured_values": null,
+      "notes": "Applies to defined indexed reference session only; not guaranteed for arbitrary sessions or storage."
+    },
+    {
+      "id": "desktop_core_ram_incremental",
+      "name": "Desktop and core incremental RAM",
+      "fixture_id": "synthetic_graph_500_2000",
+      "metric": "incremental_rss_mb",
+      "unit": "MB",
+      "target_operator": "lt",
+      "target_value": 750,
+      "design_ref": "§14.3",
+      "warmup": { "seconds": 10 },
+      "sample_size": 3,
+      "window_seconds": 60,
+      "statistics": ["median", "p95"],
+      "ci_gating": false,
+      "status": "target_unmeasured",
+      "measured_values": null,
+      "notes": "Incremental estimator to validate under realistic Electron + ROS usage."
+    },
+    {
+      "id": "agent_ram_incremental",
+      "name": "Remote agent passive incremental RAM",
+      "fixture_id": "multi_domain_sim",
+      "metric": "incremental_rss_mb",
+      "unit": "MB",
+      "target_operator": "lt",
+      "target_value": 150,
+      "design_ref": "§14.2, §14.3",
+      "warmup": { "seconds": 10 },
+      "sample_size": 3,
+      "window_seconds": 60,
+      "statistics": ["median", "p95"],
+      "ci_gating": false,
+      "status": "target_unmeasured",
+      "measured_values": null,
+      "notes": "Passive reference observation only; excludes ROS middleware and recording/decoding buffers."
+    },
+    {
+      "id": "file_reanalysis_scope",
+      "name": "Incremental file re-analysis scope",
+      "fixture_id": "mixed_robot_ws",
+      "metric": "reanalysed_files_ratio_to_affected",
+      "unit": "ratio",
+      "target_operator": "eq",
+      "target_value": 1.0,
+      "design_ref": "§14.3",
+      "warmup": { "iterations": 3 },
+      "sample_size": 20,
+      "statistics": ["median", "p95"],
+      "ci_gating": false,
+      "status": "target_unmeasured",
+      "measured_values": null,
+      "notes": "Only changed files and affected dependency caches should be re-analysed (per-file-hash parser cache)."
+    },
+    {
+      "id": "topic_preview_ordinary_rate",
+      "name": "Ordinary open-topic UI preview rate cap",
+      "fixture_id": "steady_reference_topic_stream",
+      "metric": "ui_preview_hz",
+      "unit": "Hz",
+      "target_operator": "lte",
+      "target_value": 5,
+      "design_ref": "§10.3, §14.3",
+      "warmup": { "seconds": 5 },
+      "sample_size": 3,
+      "window_seconds": 60,
+      "statistics": ["median", "p95"],
+      "ci_gating": false,
+      "status": "target_unmeasured",
+      "measured_values": null,
+      "notes": "Bounded sample window and payload size cap; configurable."
+    },
+    {
+      "id": "topic_preview_heavy_rate",
+      "name": "Heavy-topic UI preview rate cap",
+      "fixture_id": "heavy_preview_stream",
+      "metric": "ui_preview_hz",
+      "unit": "Hz",
+      "target_operator": "lte",
+      "target_value": 1,
+      "design_ref": "§10.3, §14.3",
+      "warmup": { "seconds": 5 },
+      "sample_size": 3,
+      "window_seconds": 60,
+      "statistics": ["median", "p95"],
+      "ci_gating": false,
+      "status": "target_unmeasured",
+      "measured_values": null,
+      "notes": "Bounded payload size cap; remote aggregation/recording preferred near data source."
+    },
+    {
+      "id": "rate_low_accuracy_vs_ros2_topic_hz",
+      "name": "RATE_LOW receive-rate agreement with ros2 topic hz",
+      "fixture_id": "steady_reference_topic_stream",
+      "metric": "relative_error_percent",
+      "unit": "percent",
+      "target_operator": "lte",
+      "target_value": 5,
+      "design_ref": "§7.3, §14.3",
+      "warmup": { "seconds": 5 },
+      "consecutive_warning_windows_default": 3,
+      "sample_size": 30,
+      "statistics": ["median", "p95"],
+      "ci_gating": false,
+      "status": "target_unmeasured",
+      "measured_values": null,
+      "notes": "Compared under identical QoS and observation location on a steady reference stream; not a general guarantee."
+    }
+  ],
+  "storage_defaults_reference": {
+    "status": "target_unmeasured",
+    "design_ref": "§10.3",
+    "session_storage_budget_gb": 20,
+    "split_recording_file_size_gb": 1,
+    "min_free_disk_gb": 5,
+    "graph_keyframe_cadence_s": 10,
+    "workspace_recovery_checkpoint_min": 10,
+    "flight_recorder_rolling_horizon_min": 5,
+    "auto_delete_completed_sessions": false
+  }
+}

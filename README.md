@@ -14,7 +14,7 @@ KINEVIUM is a local-first Linux desktop app for developing, inspecting, debuggin
 
 ## Documentation
 
-- [Design document](docs/design.md): the full 1.0 specification
+- [Design document](docs/design.md): the full 1.0 specification (v0.13)
 - [Threat model](docs/security/threat-model.md)
 - [Repository setup for maintainers](docs/maintainers/repo-setup.md)
 
@@ -35,15 +35,19 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full setup. In short:
 
 ```bash
 # Python tooling (ruff, mypy, pytest)
-uv sync --group dev
+uv sync --group dev --locked
 
-# ROS packages (Humble or Jazzy)
+# ROS packages (Humble or Jazzy; use the ROS system Python for colcon)
 source /opt/ros/$ROS_DISTRO/setup.bash
 colcon build --base-paths core --symlink-install
-colcon test --base-paths core && colcon test-result --verbose
+source install/setup.bash
 
-# Desktop app
-cd app && pnpm install && pnpm dev
+# Desktop app (Node 22; pnpm version pinned in app/package.json)
+cd app
+pnpm install --frozen-lockfile
+pnpm check
+pnpm build
+pnpm dev
 ```
 
 ## Authors
