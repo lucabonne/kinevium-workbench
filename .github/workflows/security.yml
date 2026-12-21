@@ -98,6 +98,8 @@ jobs:
           audit_exit=0
           uvx pip-audit \
             -r "$RUNNER_TEMP/requirements-all.txt" \
+            --no-deps \
+            --disable-pip \
             --desc \
             --strict \
             --format json \
