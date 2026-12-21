@@ -616,3 +616,99 @@ test('migrateFallbackToKeyring verifies round-trip, removes fallback file, and c
   assert.equal(reloaded.get('agent_b'), secretB);
   assertNoSecretLeak([secretA, secretB], result, reloaded.getStatus(), events);
 });
+
+function listFilesRecursive(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    return entry.isDirectory() ? listFilesRecursive(full) : [full];
+  });
+}
+
+test('E04: test secret never reaches stdout, stderr, console, logs or any file outside the consented fallback', (t) => {
+  const root = makeTempDir(t);
+  const captured = [];
+  const origOut = process.stdout.write.bind(process.stdout);
+  const origErr = process.stderr.write.bind(process.stderr);
+  // Do not swallow the test runner's own protocol output; only record what the store emits.
+  const spy = (orig) => (chunk, ...rest) => {
+    captured.push(String(chunk));
+    return orig(chunk, ...rest);
+  };
+  const { events, logger } = makeCapturingLogger();
+  const secrets = [];
+  const run = (dirName, backend, available, fn) => {
+    const secret = makeSecret(dirName);
+    secrets.push(secret);
+    const stateDir = path.join(root, dirName);
+    const mock = makeMockSafeStorage({ backend, available });
+    const store = createCredentialStore({
+      safeStorage: mock.safeStorage,
+      stateDir,
+      logger,
+      platform: 'linux',
+    });
+    fn(store, secret, stateDir, mock);
+    return { stateDir, secret };
+  };
+
+  process.stdout.write = spy(origOut);
+  process.stderr.write = spy(origErr);
+  let session;
+  let insecureNoConsent;
+  let locked;
+  let keyring;
+  let consented;
+  try {
+    // Memory-only: absent keyring, no consent -> nothing on disk at all.
+    session = run('session', 'gnome_libsecret', false, (store, secret) => {
+      store.set('k', secret);
+      assert.equal(store.get('k'), secret);
+    });
+    // Insecure basic_text backend without consent -> nothing on disk, session only.
+    insecureNoConsent = run('insecure', 'basic_text', true, (store, secret) => {
+      store.set('k', secret);
+      assert.equal(store.getStatus().mode, 'session_only');
+    });
+    // Locked keyring after a successful save: set fails closed, never spills to a file.
+    locked = run('locked', 'gnome_libsecret', true, (store, secret, _dir, mock) => {
+      store.set('k', secret);
+      mock.state.throwOnEncrypt = true;
+      assert.throws(() => store.set('k2', secret));
+    });
+    keyring = run('keyring', 'gnome_libsecret', true, (store, secret) => store.set('k', secret));
+    consented = run('consented', 'basic_text', true, (store, secret) => {
+      store.enableFallbackFile({ consentGiven: true });
+      store.set('k', secret);
+    });
+  } finally {
+    process.stdout.write = origOut;
+    process.stderr.write = origErr;
+  }
+
+  assert.deepEqual(listFilesRecursive(session.stateDir), [], 'memory-only use writes no files');
+  assert.deepEqual(listFilesRecursive(insecureNoConsent.stateDir), [], 'no consent, no files');
+  assert.equal(
+    fs.existsSync(path.join(consented.stateDir, 'credentials.fallback.json')),
+    true,
+  );
+
+  // Every file under the sandbox: only the consented fallback may contain a plaintext secret.
+  for (const file of listFilesRecursive(root)) {
+    const body = fs.readFileSync(file, 'utf8');
+    for (const secret of secrets) {
+      if (body.includes(secret)) {
+        assert.equal(file, path.join(consented.stateDir, 'credentials.fallback.json'));
+        assert.equal(secret, consented.secret);
+        assert.equal(fs.lstatSync(file).mode & 0o777, 0o600);
+      }
+    }
+  }
+  assert.equal(
+    fs.readdirSync(locked.stateDir).every((name) => !name.includes('fallback')),
+    true,
+    'a locked keyring never spills to a fallback file',
+  );
+  assertNoSecretLeak(secrets, events, captured);
+  assert.ok(keyring.secret);
+});

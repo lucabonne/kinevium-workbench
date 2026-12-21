@@ -574,3 +574,118 @@ describe('CoreManager mixed-version handling (fake WebSocket)', () => {
     }
   });
 });
+
+describe('Core restart never replays commands (P0-13 / E02, D70)', () => {
+  function recordingWebSocket() {
+    return class RecordingWebSocket {
+      static instances = [];
+      static streamCounter = 0;
+      readyState = 0;
+      sent = [];
+      #listeners = new Map();
+      constructor() {
+        RecordingWebSocket.instances.push(this);
+        queueMicrotask(() => {
+          this.readyState = 1;
+          this.#emit('open', {});
+        });
+      }
+      addEventListener(type, fn) {
+        this.#listeners.set(type, [...(this.#listeners.get(type) ?? []), fn]);
+      }
+      #emit(type, event) {
+        for (const fn of this.#listeners.get(type) ?? []) fn(event);
+      }
+      send(raw) {
+        const msg = JSON.parse(raw);
+        this.sent.push(msg);
+        if (msg.msg_type !== 'auth') return;
+        RecordingWebSocket.streamCounter += 1;
+        const streamId = `restart-stream-${RecordingWebSocket.streamCounter}`;
+        queueMicrotask(() => {
+          this.#emit('message', { data: JSON.stringify(helloFor('1.0')) });
+          this.#emit('message', {
+            data: JSON.stringify({
+              msg_type: 'snapshot',
+              stream_id: streamId,
+              seq: 1,
+              model: makeModel(1),
+            }),
+          });
+        });
+      }
+      killCore() {
+        this.readyState = 3;
+        this.#emit('close', { code: 1006 });
+      }
+      close() {
+        this.readyState = 3;
+      }
+    };
+  }
+
+  it('re-authenticates after the core process dies without re-sending any prior command', async () => {
+    const WebSocketImpl = recordingWebSocket();
+    const manager = new CoreManager({
+      WebSocketImpl,
+      externalEndpoint: {
+        host: '127.0.0.1',
+        port: 65000,
+        token: crypto.randomBytes(24).toString('base64url'),
+      },
+    });
+    try {
+      const s1 = await manager.start();
+      assert.equal(s1.state, 'connected');
+      assert.equal(manager.requestSnapshot('cmd-before-restart'), true);
+
+      WebSocketImpl.instances[0].killCore();
+      assert.equal(manager.getStatus().state, 'disconnected');
+      assert.equal(manager.getStatus().stale, true);
+      assert.equal(manager.getStatus().liveActionsEnabled, false);
+      assert.equal(manager.requestSnapshot('cmd-while-down'), false, 'no send on a dead socket');
+
+      const s2 = await manager.reconnect();
+      assert.equal(s2.state, 'connected');
+      assert.notEqual(s2.streamId, s1.streamId);
+
+      const allSent = WebSocketImpl.instances.flatMap((ws) => ws.sent);
+      assert.deepEqual(
+        WebSocketImpl.instances[1].sent.map((m) => m.msg_type),
+        ['auth'],
+        'the restarted core only ever sees an auth frame',
+      );
+      assert.equal(allSent.filter((m) => m.cmd_id === 'cmd-before-restart').length, 1);
+      assert.equal(allSent.filter((m) => m.cmd_id === 'cmd-while-down').length, 0);
+    } finally {
+      await manager.stop();
+    }
+  });
+
+  it('surfaces interrupted commands as unknown outcome and emits no command on resnapshot', () => {
+    const client = new CoreClient();
+    client.handleHello(helloFor('1.0'));
+    client.applySnapshot({ msg_type: 'snapshot', stream_id: 's-a', seq: 1, model: makeModel(1) });
+    client.registerPendingOp({ operationId: 'op-1', cmdId: 'cmd-1', kind: 'request_ai_task', sentAt: 1 });
+
+    client.markDisconnected('core killed');
+    assert.equal(client.getSnapshot().pendingOps[0].status, 'unknown_after_disconnect');
+
+    // Restarted core: new stream, new hello and snapshot. Nothing is re-sent or silently completed.
+    client.beginConnecting();
+    const out = [
+      ...client.handleMessage(helloFor('1.0')),
+      ...client.handleMessage({ msg_type: 'snapshot', stream_id: 's-b', seq: 1, model: makeModel(1) }),
+    ];
+    assert.deepEqual(out, []);
+    const state = client.getSnapshot();
+    assert.equal(state.state, 'connected');
+    assert.equal(state.stale, false);
+    assert.equal(state.pendingOps.length, 1);
+    assert.equal(state.pendingOps[0].status, 'unknown_after_disconnect');
+
+    // A late ack from the dead core's journal can only reconcile, never re-dispatch.
+    client.applyAck({ msg_type: 'ack', cmd_id: 'cmd-1', operation_id: 'op-1', status: 'completed' });
+    assert.equal(client.getSnapshot().pendingOps[0].status, 'reconciled_completed');
+  });
+});

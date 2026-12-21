@@ -592,3 +592,240 @@ def test_subprocess_refuses_token_on_argv_and_missing_stdin() -> None:
     )
     assert short_tok.returncode == 1
     assert "too-short" not in short_tok.stderr
+
+
+_MODEL_COLLECTIONS = (
+    "workspaces",
+    "repositories",
+    "revisions",
+    "targets",
+    "environments",
+    "contexts",
+    "sources",
+    "runtime",
+    "associations",
+    "topics",
+    "issues",
+)
+
+
+def _entity_ids(model: Any) -> dict[str, frozenset[str]]:
+    return {name: frozenset(getattr(model, name).keys()) for name in _MODEL_COLLECTIONS}
+
+
+async def _drain_until_close(client: _WsTestClient) -> list[dict[str, Any]]:
+    """Collect every JSON frame the core sends until it closes the connection."""
+    frames: list[dict[str, Any]] = []
+    for _ in range(10):
+        opcode, payload = await client.recv_frame()
+        if opcode == 0x8:
+            return frames
+        frames.append(json.loads(payload.decode("utf-8")))
+    raise AssertionError("core kept the connection open")
+
+
+def test_no_model_data_before_auth_even_when_client_sends_requests_first() -> None:
+    """P0-13 / E02: nothing but a generic auth error may precede successful authentication."""
+
+    async def scenario() -> None:
+        token = secrets.token_urlsafe(24)
+        server = CoreWsServer(token=token)
+        host, port = await server.start()
+        try:
+            for first in (
+                {"msg_type": "request_snapshot", "cmd_id": "early-1"},
+                {"msg_type": "select_scope", "cmd_id": "early-2"},
+                {"msg_type": "ping", "cmd_id": "early-3", "t": 1.0},
+                {"msg_type": "auth", "token": "wrong_" + token},
+                # §24.1: read-only/minor-mismatch negotiation must not skip authentication.
+                {
+                    "msg_type": "auth",
+                    "token": "wrong_" + token,
+                    "client_protocol_version": "1.9",
+                },
+            ):
+                client = await _WsTestClient.connect(host, port)
+                try:
+                    await client.send_json(first)
+                    frames = await _drain_until_close(client)
+                finally:
+                    await client.close()
+                assert [f["msg_type"] for f in frames] == ["error"]
+                assert frames[0]["code"] == "auth_failed"
+                blob = json.dumps(frames)
+                for needle in ("srcver-lidar", "ws-demo", "stream_id", "topic-scan", token):
+                    assert needle not in blob
+            assert server.authenticated_count == 0
+            assert server.command_dispatch_count == 0
+        finally:
+            await server.stop()
+
+    asyncio.run(scenario())
+
+
+def test_read_only_mode_still_requires_valid_auth_and_never_relaxes_it() -> None:
+    async def scenario() -> None:
+        token = secrets.token_urlsafe(24)
+        server = CoreWsServer(token=token)
+        host, port = await server.start()
+        try:
+            client = await _WsTestClient.connect(host, port)
+            try:
+                await client.send_json(
+                    {"msg_type": "auth", "token": token, "client_protocol_version": "1.9"}
+                )
+                hello = await client.recv_json()
+                assert hello["compat_mode"] == "read_only"
+                assert "mutate" not in hello["permissions"]
+                await client.recv_json()  # snapshot
+                # Re-authenticating cannot upgrade the connection out of read-only mode.
+                await client.send_json({"msg_type": "auth", "token": token})
+                err = await client.recv_json()
+                assert err["code"] == "already_authenticated"
+                await client.send_json(
+                    {
+                        "msg_type": "request_ai_task",
+                        "cmd_id": "m1",
+                        "request_kind": "explain",
+                        "source_id": "src-lidar-driver",
+                    }
+                )
+                err = await client.recv_json()
+                assert err["code"] == "read_only_mode"
+                assert server.command_dispatch_count == 0
+            finally:
+                await client.close()
+        finally:
+            await server.stop()
+
+    asyncio.run(scenario())
+
+
+def test_core_restart_never_replays_pre_restart_commands() -> None:
+    """P0-13 / D70: a restarted core sees zero dispatches; the old stream id is never reused."""
+
+    async def scenario() -> None:
+        token = secrets.token_urlsafe(24)
+        first = CoreWsServer(token=token)
+        host, port = await first.start()
+        client = await _WsTestClient.connect(host, port)
+        await client.send_json(
+            {"msg_type": "auth", "token": token, "client_protocol_version": PROTOCOL_VERSION}
+        )
+        await client.recv_json()
+        snap_before = SnapshotMessage.model_validate(await client.recv_json())
+        await client.send_json(
+            {
+                "msg_type": "request_ai_task",
+                "cmd_id": "mutating-1",
+                "request_kind": "explain",
+                "source_id": "src-lidar-driver",
+            }
+        )
+        assert (await client.recv_json())["code"] == "capability_unavailable"
+        assert first.command_dispatch_count == 1
+
+        # Kill the core mid-session; the client keeps its stale view and unknown outcome.
+        await first.stop()
+        await client.close()
+
+        second = CoreWsServer(token=token)  # restarted process: fresh counters, fresh streams
+        host2, port2 = await second.start()
+        try:
+            client2 = await _WsTestClient.connect(host2, port2)
+            try:
+                await client2.send_json({"msg_type": "auth", "token": token})
+                await client2.recv_json()
+                snap_after = SnapshotMessage.model_validate(await client2.recv_json())
+                assert snap_after.stream_id != snap_before.stream_id
+                with pytest.raises(asyncio.TimeoutError):
+                    await client2.recv_json(timeout=0.3)  # nothing replayed or pushed
+                assert second.command_dispatch_count == 0
+            finally:
+                await client2.close()
+        finally:
+            await second.stop()
+
+    asyncio.run(scenario())
+
+
+def test_e02_bad_token_then_two_revisions_duplicate_gap_late_stream_one_replacement() -> None:
+    """E02: bad credential, two revisions, duplicate + gap + late old-stream, one replacement."""
+
+    async def scenario() -> None:
+        token = secrets.token_urlsafe(24)
+        server = CoreWsServer(token=token)
+        host, port = await server.start()
+        try:
+            bad = await _WsTestClient.connect(host, port)
+            try:
+                await bad.send_json({"msg_type": "auth", "token": "wrong_" + token})
+                assert [f["msg_type"] for f in await _drain_until_close(bad)] == ["error"]
+            finally:
+                await bad.close()
+
+            tracker = StreamTracker()
+            c1 = await _WsTestClient.connect(host, port)
+            try:
+                await c1.send_json({"msg_type": "auth", "token": token})
+                await c1.recv_json()
+                snap1 = SnapshotMessage.model_validate(await c1.recv_json())
+                tracker.apply_snapshot(snap1)
+                assert tracker.model is not None
+                revisions_of_lidar = {
+                    s.revision_id
+                    for s in tracker.model.sources.values()
+                    if s.source_id == "src-lidar-driver"
+                }
+                assert revisions_of_lidar == {"rev-v1", "rev-v2"}
+                ids_before = _entity_ids(tracker.model)
+
+                delta = await server.push_synthetic_delta()
+                live = DeltaMessage.model_validate(await c1.recv_json())
+                assert tracker.apply_delta(live) == "applied"
+                old_stream_delta = live.model_copy()
+
+                assert tracker.apply_delta(live) == "ignored_duplicate"
+                assert not tracker.stale
+                gap = delta.model_copy(
+                    update={
+                        "stream_id": snap1.stream_id,
+                        "prev_seq": live.seq + 1,
+                        "seq": live.seq + 2,
+                    }
+                )
+                assert tracker.apply_delta(gap) == "resync_required"
+                assert tracker.stale
+                dispatched_before = server.command_dispatch_count
+            finally:
+                await c1.close()
+
+            c2 = await _WsTestClient.connect(host, port)
+            try:
+                await c2.send_json({"msg_type": "auth", "token": token})
+                await c2.recv_json()
+                snap2 = SnapshotMessage.model_validate(await c2.recv_json())
+                assert snap2.stream_id != snap1.stream_id
+                # Frozen view ignores further events until the replacement snapshot arrives.
+                assert tracker.apply_delta(old_stream_delta) == "ignored_stale"
+                assert tracker.stale
+                tracker.apply_snapshot(snap2)
+                with pytest.raises(asyncio.TimeoutError):
+                    await c2.recv_json(timeout=0.3)  # exactly one replacement snapshot
+                # Late event from the pre-reconnect stream is ignored without touching the view.
+                assert tracker.apply_delta(old_stream_delta) == "ignored_old_stream"
+                assert not tracker.stale
+                assert tracker.model is not None
+                assert _entity_ids(tracker.model) == ids_before
+                assert {
+                    s.revision_id
+                    for s in tracker.model.sources.values()
+                    if s.source_id == "src-lidar-driver"
+                } == {"rev-v1", "rev-v2"}
+                assert server.command_dispatch_count == dispatched_before == 0
+            finally:
+                await c2.close()
+        finally:
+            await server.stop()
+
+    asyncio.run(scenario())

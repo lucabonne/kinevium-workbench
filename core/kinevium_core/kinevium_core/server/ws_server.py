@@ -223,6 +223,17 @@ class CoreWsServer:
         self._bound_port: int | None = None
         self._clients: set[_ClientConnection] = set()
         self._active_tasks: set[asyncio.Task[None]] = set()
+        self._command_dispatch_count = 0
+
+    @property
+    def command_dispatch_count(self) -> int:
+        """Number of authenticated commands this process actually dispatched (P0-13 audit).
+
+        Commands refused in read-only mode, malformed frames and ``auth`` re-sends do not count.
+        A restarted core starts at zero, so a client that replayed a pre-restart command is
+        detectable by a non-zero count.
+        """
+        return self._command_dispatch_count
 
     @property
     def host(self) -> str:
@@ -622,6 +633,9 @@ class CoreWsServer:
                 ),
             )
             return
+
+        if not isinstance(msg, AuthMessage):
+            self._command_dispatch_count += 1
 
         if isinstance(msg, (RequestSnapshotMessage, SelectScopeMessage)):
             await self._send_fresh_snapshot(client)
