@@ -45,6 +45,7 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Design: design.md
+  - Compatibility: compatibility/matrix.md
   - Security:
       - Threat model: security/threat-model.md
   - Maintainers:
