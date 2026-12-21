@@ -132,28 +132,58 @@ jobs:
           py_exe="$(uv run --locked python -c 'import sys; print(sys.executable)')"
           lic_out="$RUNNER_TEMP/python-licenses.json"
           uvx pip-licenses --from=mixed --python="$py_exe" --format=json > "$lic_out"
-          python3 - <<'EOF'
-          import json
+          "$py_exe" - <<'EOF'
+          import importlib.metadata as md
           import os
           import re
-          from pathlib import Path
 
-          rows = json.loads(Path(os.environ["RUNNER_TEMP"], "python-licenses.json").read_text())
           # Strong copyleft licences incompatible with MIT redistribution.
-          blocked_re = re.compile(r"\b(A?GPL|SSPL|EUPL|CPAL|OSL)\b", re.IGNORECASE)
+          blocked_re = re.compile(
+              r"\b(?:A?GPL|SSPL|EUPL|CPAL|OSL)(?:v\d+|\b)|(?<!Lesser )General Public License",
+              re.IGNORECASE,
+          )
           # Weak copyleft or broad metadata tokens requiring review/notice.
-          review_re = re.compile(r"\b(LGPL|MPL|EPL|CDDL|any-OSI|UNKNOWN)\b", re.IGNORECASE)
+          review_re = re.compile(r"\b(?:LGPL|MPL|EPL|CDDL|any-OSI|UNKNOWN)(?:v\d+|\b)", re.IGNORECASE)
           # Verified dual-licensed permissive packages: apsw is zlib OR any OSI-approved license.
           reviewed_ok = {"apsw"}
           # MPL-2.0 dev-only linter dependency (mypy -> pathspec), used unmodified.
           reviewed_dev_notice = {"pathspec"}
+          # Bundled binary runtime notices inside long License prose (e.g. numpy wheels).
+          bundled_re = re.compile(
+              r"(GPL-3\.0-with-GCC-exception|LGPL-[0-9]+(?:\.[0-9]+)*(?:-or-later|-only)?)",
+              re.IGNORECASE,
+          )
+
+          def classify_dist(dist: md.Distribution) -> tuple[str, str, str, list[str]]:
+              meta = dist.metadata
+              name = meta.get("Name") or ""
+              version = dist.version
+              expr = (meta.get("License-Expression") or "").strip()
+              classifiers = [
+                  c.split("::", 1)[1].strip()
+                  for c in (meta.get_all("Classifier") or [])
+                  if c.startswith("License ::")
+              ]
+              raw_lic = (meta.get("License") or "").strip()
+              bundled: list[str] = []
+              if len(raw_lic) > 200:
+                  bundled = sorted({m.group(1) for m in bundled_re.finditer(raw_lic)})
+              if expr:
+                  return name, version, expr, bundled
+              if classifiers:
+                  return name, version, " ; ".join(classifiers), bundled
+              if raw_lic and len(raw_lic) <= 200:
+                  return name, version, raw_lic, bundled
+              return name, version, "UNKNOWN", bundled
 
           blocked = []
           review = []
-          for row in rows:
-              name = row.get("Name", "")
-              version = row.get("Version", "")
-              lic = row.get("License", "") or "UNKNOWN"
+          bundled_notices = []
+          dists = sorted(md.distributions(), key=lambda d: (d.metadata.get("Name") or "").lower())
+          for dist in dists:
+              name, version, lic, bundled = classify_dist(dist)
+              if bundled:
+                  bundled_notices.append((name, version, ", ".join(bundled)))
               if blocked_re.search(lic):
                   blocked.append((name, version, lic))
               elif review_re.search(lic):
@@ -166,8 +196,8 @@ jobs:
                   review.append((name, version, lic, note))
 
           lines = [
-              "### Python licence scan (`pip-licenses`)",
-              f"- Packages scanned: {len(rows)}",
+              "### Python licence scan (structured SPDX / Classifier metadata)",
+              f"- Packages scanned: {len(dists)}",
               f"- Strong copyleft violations: {len(blocked)}",
           ]
           for name, version, lic in blocked:
@@ -176,6 +206,10 @@ jobs:
               lines.append("- Review/notice entries:")
               for name, version, lic, note in review:
                   lines.append(f"  - `{name}=={version}`: `{lic}` ({note})")
+          if bundled_notices:
+              lines.append("- Bundled third-party notices in long `License` prose (review before wheel redistribution):")
+              for name, version, hits in bundled_notices:
+                  lines.append(f"  - `{name}=={version}`: `{hits}`")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
               fh.write("\n".join(lines) + "\n")
 
