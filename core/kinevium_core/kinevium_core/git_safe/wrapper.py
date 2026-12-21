@@ -774,8 +774,9 @@ class HardenedGitReader:
         self._is_excluded = is_excluded
         self._timeout_seconds = timeout_seconds
         self._git_executable = _resolve_git_executable()
-        self._discovered_config = _discover_repo_config(self._repo_root, self._git_dir)
-        self._config_args = _build_hardened_config_args(self._discovered_config)
+        # Validate eagerly (fail closed at construction); the denylist itself is rebuilt on
+        # every run() so config added after construction is still neutralised (D59).
+        self._config_args_for_run()
         self._env = build_sanitized_env(repo_parent=self._repo_root.parent)
 
     @property
@@ -806,6 +807,12 @@ class HardenedGitReader:
             self._assert_path_allowed(spec_path)
         return validated
 
+    def _config_args_for_run(self) -> list[str]:
+        """Re-discover repository config and build the hardened ``-c`` overrides."""
+        self._git_dir = _resolve_git_dir(self._repo_root)
+        discovered = _discover_repo_config(self._repo_root, self._git_dir)
+        return _build_hardened_config_args(discovered)
+
     def run(
         self,
         subcommand: str,
@@ -817,7 +824,7 @@ class HardenedGitReader:
         validated_args = _validate_args(subcommand, args)
         argv = [
             self._git_executable,
-            *self._config_args,
+            *self._config_args_for_run(),
             "--no-optional-locks",
             "--no-pager",
             subcommand,

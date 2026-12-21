@@ -474,3 +474,45 @@ def test_ast_linter_allows_non_git_calls(good_source: str) -> None:
 
 def test_ast_linter_passes_on_repository() -> None:
     assert _linter_mod.main([]) == 0
+
+
+def test_config_added_after_construction_is_still_neutralised(tmp_path: Path) -> None:
+    """D59: the config denylist is rebuilt per run(), not computed once in __init__."""
+    repo = tmp_path / "repo_late"
+    fixture = _fixture_mod.build_malicious_repo(repo, tmp_path / "m_late")
+    reader = HardenedGitReader(repo)
+
+    marker_clean = tmp_path / "late_clean_marker"
+    marker_text = tmp_path / "late_textconv_marker"
+    for name, marker in (("late_clean.sh", marker_clean), ("late_textconv.sh", marker_text)):
+        script = repo / ".evil-bin" / name
+        script.parent.mkdir(exist_ok=True)
+        script.write_text(f"#!/bin/sh\nprintf x > '{marker}'\ncat\n", encoding="utf-8")
+        script.chmod(stat.S_IRWXU)
+    cfg = repo / ".git" / "config"
+    cfg.write_text(
+        cfg.read_text(encoding="utf-8")
+        + f'\n[filter "x"]\n\tclean = {repo}/.evil-bin/late_clean.sh\n'
+        + f"\tsmudge = {repo}/.evil-bin/late_clean.sh\n\trequired = true\n"
+        + f'[diff "y"]\n\ttextconv = {repo}/.evil-bin/late_textconv.sh\n'
+        + f"\tcommand = {repo}/.evil-bin/late_textconv.sh\n",
+        encoding="utf-8",
+    )
+    attrs = repo / ".gitattributes"
+    attrs.write_text(
+        attrs.read_text(encoding="utf-8")
+        + f"{fixture.filtered_file} filter=x diff=y\n{fixture.tracked_file} filter=x diff=y\n",
+        encoding="utf-8",
+    )
+    (repo / "new.late").write_text("late-content\n", encoding="utf-8")
+    (repo / fixture.tracked_file).write_text("alpha\nbeta\ngamma\nlate\n", encoding="utf-8")
+
+    before = _snapshot_tree(repo)
+    assert reader.rev_parse("HEAD") == fixture.head_sha
+    assert reader.status_porcelain()
+    assert "late" in reader.diff("HEAD")
+    reader.diff(fixture.prev_sha, fixture.head_sha)
+    assert reader.read_blob(f"HEAD:{fixture.tracked_file}")
+    assert not marker_clean.exists()
+    assert not marker_text.exists()
+    assert _snapshot_tree(repo) == before
