@@ -193,6 +193,27 @@ jobs:
             --build-base build_examples \
             --install-base install_examples
           echo "built=true" >> "$GITHUB_OUTPUT"
+      - name: Observe mixed_robot_ws deliberate faults (P0-03)
+        id: observe
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/fixture-observations-${{ matrix.distro }}-${{ matrix.os }}.json"
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+          set +u
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          source install_examples/setup.bash
+          set -u
+          /usr/bin/python3 scripts/observe_fixture.py --output "$out"
+      - name: Upload fixture observation report
+        if: always() && steps.observe.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fixture-observations-${{ matrix.distro }}-${{ matrix.os }}
+          path: ${{ steps.observe.outputs.path }}
+          retention-days: 30
+          if-no-files-found: error
       - name: Build and test kinevium_core in --system-site-packages venv
         shell: bash
         run: |
