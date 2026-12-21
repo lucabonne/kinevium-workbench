@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import asyncio
 import faulthandler
 import logging
 import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from kinevium_agent import cli
+from kinevium_agent.certs import CertStore
 from kinevium_agent.cli import main
 from kinevium_agent.compat import CompatVersionError
+from kinevium_agent.pairing import MtlsServer, open_mtls_session
+from kinevium_agent.protocol import NegotiationResult, ProtocolEnvelope
 
 
 @pytest.fixture(autouse=True)
@@ -137,3 +142,147 @@ def test_pair_window_validation_and_insecure_state_dir(
     assert captured.out == ""
     assert "capping --window-s to 300s" in captured.err
     assert "insecure permissions" in captured.err
+
+
+# --- list / revoke / repair -------------------------------------------------------------
+
+
+def _paired_state(tmp_path: Path) -> tuple[CertStore, CertStore, str, str]:
+    """Agent store with one pinned desktop; returns (agent, client, agent_fp, client_fp)."""
+    agent = CertStore(tmp_path / "agent")
+    client = CertStore(tmp_path / "client")
+    a_id = agent.load_or_create_identity("agent")
+    c_id = client.load_or_create_identity("desktop")
+    agent.pin_peer(c_id.cert_pem, label="laptop")
+    client.pin_peer(a_id.cert_pem, label="agent")
+    return agent, client, a_id.fingerprint_hex, c_id.fingerprint_hex
+
+
+def test_list_shows_full_fingerprint_expiry_and_revocation(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    agent, _client, _a_fp, c_fp = _paired_state(tmp_path)
+    assert main(["list", "--state-dir", str(agent.state_dir)]) == 0
+    out = capsys.readouterr().out
+    assert c_fp in out
+    assert "active" in out
+    assert "expires=" in out
+    assert "BEGIN" not in out
+
+    assert main(["revoke", c_fp, "--state-dir", str(agent.state_dir)]) == 0
+    capsys.readouterr()
+    assert main(["list", "--state-dir", str(agent.state_dir)]) == 0
+    out = capsys.readouterr().out
+    assert f"{c_fp}  revoked" in out
+    assert "reason=operator_revoked" in out
+
+
+def test_list_missing_state_dir_does_not_create_it(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    missing = tmp_path / "nope"
+    assert main(["list", "--state-dir", str(missing)]) == 1
+    assert "no agent state" in capsys.readouterr().err
+    assert not missing.exists()
+
+
+def test_revoke_by_prefix_label_and_errors(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    agent, _client, _a_fp, c_fp = _paired_state(tmp_path)
+    sd = str(agent.state_dir)
+    assert main(["revoke", "deadbeefdeadbeef", "--state-dir", sd]) == 1
+    assert "no paired peer" in capsys.readouterr().err
+    assert main(["revoke", c_fp[:4], "--state-dir", sd]) == 1  # prefix too short
+    capsys.readouterr()
+    assert agent.is_revoked(c_fp) is False
+
+    assert main(["revoke", "laptop", "--state-dir", sd]) == 0
+    out = capsys.readouterr().out
+    assert c_fp in out
+    assert "reload" in out  # honest note about running agents
+    assert agent.is_revoked(c_fp) is True
+    assert agent.get_peer(c_fp) is None
+    # Idempotent.
+    assert main(["revoke", c_fp, "--state-dir", sd]) == 0
+    assert "already revoked" in capsys.readouterr().out
+
+
+def test_revoke_refuses_subsequent_authenticated_connection(tmp_path: Path) -> None:
+    agent, client, a_fp, c_fp = _paired_state(tmp_path)
+    # A second, still-trusted desktop keeps the agent able to start its mTLS listener.
+    other = CertStore(tmp_path / "other")
+    agent.pin_peer(other.load_or_create_identity("other").cert_pem, label="other")
+    assert main(["revoke", c_fp, "--state-dir", str(agent.state_dir)]) == 0
+
+    async def _noop(env: ProtocolEnvelope, _n: NegotiationResult, _p: str) -> dict[str, Any]:
+        return {"ok": env.command}
+
+    async def _run() -> None:
+        # A freshly started agent (reloading trust state from disk) rejects the revoked cert.
+        reloaded = CertStore(agent.state_dir)
+        server = MtlsServer(reloaded, command_handlers={"graph.get_snapshot": _noop})
+        async with server.serve() as handle:
+            with pytest.raises(Exception):  # noqa: B017
+                async with open_mtls_session(("127.0.0.1", handle.port), client, a_fp) as session:
+                    await session.conn.send_text("blocked")
+                    await session.conn.recv_text(timeout=2.0)
+
+    asyncio.run(_run())
+
+
+def test_repair_refuses_without_tty_and_without_yes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    agent, _client, _a_fp, c_fp = _paired_state(tmp_path)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: False)
+    assert main(["repair", "--state-dir", str(agent.state_dir)]) == 1
+    assert "interactive terminal or --yes" in capsys.readouterr().err
+    assert agent.get_peer(c_fp) is not None
+    assert (agent.state_dir / "identity.key").exists()
+
+
+def test_repair_interactive_confirmation(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    agent, _client, _a_fp, c_fp = _paired_state(tmp_path)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "no")
+    assert main(["repair", "--state-dir", str(agent.state_dir)]) == 1
+    assert agent.get_peer(c_fp) is not None
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "repair")
+    assert main(["repair", "--state-dir", str(agent.state_dir)]) == 0
+    assert agent.get_peer(c_fp) is None
+    capsys.readouterr()
+
+
+def test_repair_yes_clears_trust_state_and_leaks_no_secrets(
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    tmp_path: Path,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    agent, _client, a_fp, c_fp = _paired_state(tmp_path)
+    key_body = agent.load_identity().key_pem.decode("ascii").splitlines()[1]
+    sd = str(agent.state_dir)
+
+    assert main(["repair", "--yes", "--state-dir", sd]) == 0
+    captured = capsys.readouterr()
+    assert "kinevium-agent pair" in captured.out
+    assert "1 peer(s) revoked" in captured.out
+
+    assert agent.list_peers() == []
+    assert agent.is_revoked(c_fp) is True
+    assert agent.is_revoked(a_fp) is True  # retired agent identity stays revoked
+    assert not (agent.state_dir / "identity.key").exists()
+    assert not (agent.state_dir / "identity.crt").exists()
+
+    assert main(["list", "--state-dir", sd]) == 0
+    list_out = capsys.readouterr().out
+    for text in (captured.out, captured.err, list_out, caplog.text):
+        assert key_body not in text
+        assert "PRIVATE KEY" not in text
+    for path in agent.state_dir.iterdir():
+        assert key_body not in path.read_text(encoding="utf-8")

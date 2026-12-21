@@ -576,6 +576,19 @@ class CertStore:
             if isinstance(entry, dict)
         ]
 
+    def list_revoked(self) -> list[tuple[str, str, str]]:
+        """Return ``(fingerprint_hex, revoked_at_iso, reason)`` for every revoked fingerprint."""
+        state = self._load_state()
+        result: list[tuple[str, str, str]] = []
+        for fp, entry in sorted(state["revoked"].items()):
+            if isinstance(entry, dict):
+                result.append(
+                    (str(fp), str(entry.get("revoked_at", "")), str(entry.get("reason", "")))
+                )
+            else:
+                result.append((str(fp), "", ""))
+        return result
+
     def trusted_peer_pems(self, now: datetime | None = None) -> list[bytes]:
         """Return PEM bytes for all pinned peers that are neither revoked nor expired."""
         state = self._load_state()
