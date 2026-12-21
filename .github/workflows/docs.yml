@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
       - run: uvx --with mkdocs-material mkdocs build --strict
       # GitHub Pages needs a public repository on the free plan; deploy only once public.
       - if: github.event_name == 'push' && !github.event.repository.private
