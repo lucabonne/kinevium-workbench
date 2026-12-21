@@ -1,16 +1,16 @@
-# KINEVIUM — Design Document
+# KINEVIUM — Final pre-Phase 0 design
 
 > **KINEVIUM — Open-source robotics workspace for ROS 2.**
 > *See your robots take shape.*
 >
-> **Revision:** v0.11 · 1.0 specification; all product and architectural decisions settled; remaining items are implementation validation (§18)  
-> **Team:** Luca Bonetti (author, GitHub owner) and Davide Martinelli ([@DottorBooom](https://github.com/DottorBooom)); no timeline, phases define order only  
+> **Revision** v0.12 · 21 December 2026 · Final pre-Phase 0 baseline for the 1.0 specification  
+> **Team:** Luca Bonetti (author, GitHub owner) and Davide Martinelli ([@DottorBooom](https://github.com/DottorBooom)) · phases define order without deadlines  
 > **Product:** independent, project-agnostic robotics workspace for ROS 2  
 > **Platform:** Linux desktop (x86-64 and ARM64), ROS 2 Humble and Jazzy  
 > **Licence:** MIT · open source · no telemetry · AI optional and model-agnostic (no AI API key needed)  
-> **Distribution:** AppImage with published SHA-256 checksums, GitHub Releases; source-based ROS packages  
-> **Repository:** `kinevium-workbench` on the author's personal GitHub  
-> **Name:** KINEVIUM, adopted; formal trademark search still a release gate (§18)
+> **Distribution:** AppImage with published SHA-256 checksums, GitHub Releases · source-based ROS packages  
+> **Repository** [lucabonne/kinevium-workbench](https://github.com/lucabonne/kinevium-workbench) (public)  
+> **Name** KINEVIUM · preliminary TMview search recorded 21 Dec 2026; formal trademark clearance pending before 1.0 (§18.1)
 
 ---
 
@@ -23,6 +23,14 @@ KINEVIUM is **not tied to a particular robot, competition, hardware platform, in
 AI integration is an **optional addition**, not the product's defining purpose. The graph, inspector, workspace, diagnostics, Git integration, recording and replay must operate without an AI account, model, API key, MCP client or internet connection. If users choose to connect an assistant such as Claude or Codex, it can use authenticated, explicitly permissioned MCP tools to inspect and assist with the development of their ROS 2 project.
 
 The central experience is a **left-to-right, engineering-style graph** that shows nodes and typed communication relationships, including feedback loops. Users can inspect each element, navigate between related views, trace source-to-runtime provenance, compare versions, inspect recorded sessions and export diagrams. A connected system is intelligible whether its nodes were written by humans, external editors or an optional assistant.
+
+### Where to start
+
+Phase 0 work can begin. Keep inspection usable without Git, an AI client, a connected robot or permission to run project code. The first demonstration should open a synthetic ROS 2 graph offline, reject an invalid local credential, show a stale graph after disconnection and replace it with a fresh snapshot after reconnection. No machine or robot control is needed for this demonstration.
+
+Start the threat model [#9](https://github.com/lucabonne/kinevium-workbench/issues/9) and the shared model [#4](https://github.com/lucabonne/kinevium-workbench/issues/4) in parallel. Use the mixed workspace [#16](https://github.com/lucabonne/kinevium-workbench/issues/16) to exercise the app and core [#3](https://github.com/lucabonne/kinevium-workbench/issues/3). The complete issue list is in §15.5. Record results against §17.2 before closing Phase 0.
+
+**Six recommended defaults** complete the specification for implementation. D67–D72 in §17.3 cover checkout trust, parallel source revisions, target classification, reconnect behaviour, credential fallback and compatibility evidence. These are review recommendations. The team can revise them in a pull request if prototype results warrant a change. The earlier product decisions remain in D01–D66.
 
 ### 1.0 at a glance
 
@@ -49,7 +57,7 @@ The central experience is a **left-to-right, engineering-style graph** that show
 | Recovery | Durable journal for completed operations, ten-minute recovery checkpoints, interrupted-operation diagnosis |
 | Theme and language | System light/dark theme + manual choice; English, i18n-ready; keyboard and accessible status labels |
 | Agent transport | Mutual TLS over WebSocket. **SSH-style pairing:** `kinevium-agent pair` (interactive, never logged) shows the full SHA-256 fingerprint + QR code and a ≥128-bit one-time token; the user confirms the fingerprint and enters/scans the token. Certificates valid **1 year**, renewed over the authenticated channel 30 days before expiry; revocation and explicit re-pairing |
-| Local credentials | Desktop tokens and keys in **Electron `safeStorage`** (system keyring via libsecret); fallback owner-only 0600 file with visible warning; never in the project, `.kinevium/` or Git |
+| Local credentials | Use Electron `safeStorage` backed by a verified system keyring. Offer session-only use or an explicit warned 0600 fallback outside the project (§9, D71) |
 | Agent concurrency | Multiple authenticated observers; authoritative target-side operation manager coordinates conflicting mutations; exclusive operation leases and audit |
 | Agent compatibility | Version/capability negotiation; only explicitly compatible functions exposed; supported read-only fallback or disconnection on incompatibility |
 | Transfers | Resumable, checksum-verified recording/file transfer with authenticated scope and explicit destination |
@@ -61,7 +69,7 @@ The central experience is a **left-to-right, engineering-style graph** that show
 | Terminal | Integrated terminal pane in 1.0, user-initiated, never reachable by AI clients; untrusted workspace sources only `/opt/ros/<distro>` (overlay not loaded, banner shown); trusted workspace sources both |
 | AI access | Any MCP-capable client, paid or free, cloud or local model; KINEVIUM needs no AI API key and never calls a model |
 | Release integrity | Published `SHA256SUMS` for every release asset |
-| Visual identity | Graphite and cyan; mark to be redrawn for the KINEVIUM name (§16) |
+| Visual identity | Graphite and cyan with an original linkage mark to be drawn and tested in Phase 7 (§16) |
 | Release | MIT; source, docs, two unrelated field projects, reproducible tests; no timeline |
 | Security review | Documented self-review against the threat model + automated scans + public call for review before 1.0; never described as an "audit" unless an external review actually happens |
 | Recording storage | MCAP on both distros; Humble needs the MCAP storage plugin installed (`ros-humble-rosbag2-storage-mcap`) |
@@ -79,7 +87,7 @@ The central experience is a **left-to-right, engineering-style graph** that show
 - [9. Target networking, authenticating and hardware permissions](#9-target-networking-authenticating-and-hardware-permissions)
 - [10. Recording, rosbag interoperability, replay and storage](#10-recording-rosbag-interoperability-replay-and-storage)
 - [11. Optional AI connectivity (MCP)](#11-optional-ai-connectivity-mcp)
-- [12. App ↔ core protocol and data boundaries](#12-app--core-protocol-and-data-boundaries)
+- [12. App and core protocol and data boundaries](#12-app-and-core-protocol-and-data-boundaries)
 - [13. Health checks catalogue](#13-health-checks-catalogue)
 - [14. Performance and minimum system requirements](#14-performance-and-minimum-system-requirements)
 - [15. Repository, packaging and contributor experience](#15-repository-packaging-and-contributor-experience)
@@ -341,16 +349,16 @@ A repository opened for the first time is **untrusted by default**. Trust belong
 | Trusted | Same inspection; user may explicitly request scoped build/test, approved launch evaluation and other appropriate project operations; target/sandbox permissions still apply |
 | Trusted with integrations | Same trusted human workflow plus opted-in authenticated optional MCP clients with per-client, per-resource and operation scopes; AI access is initially denied, not implied by trust |
 
-Trust does not automatically grant network, filesystem beyond scope, command, credential or hardware access. Viewing a project never runs its build, hooks, scripts, editor tasks, launch files or plug-ins. **Hardened Git on every untrusted repository (decided).** Git can execute repository-controlled code through hooks, the filesystem monitor, external diff/textconv drivers, clean/smudge filters, pagers and credential helpers. For every untrusted repository, all Git reads go through one wrapper that disables them:
+Trust does not automatically grant network, filesystem beyond scope, command, credential or hardware access. Viewing a project never runs its build, hooks, scripts, editor tasks, launch files or plug-ins. **Hardened Git on every untrusted repository (decided).** Git can execute repository-controlled code through hooks, the filesystem monitor, external diff/textconv drivers, clean/smudge filters, pagers and credential helpers. For every untrusted repository, all Git reads go through a single wrapper. It must restrict subcommands and arguments, sanitise inherited configuration and environment variables, block network access and apply the workspace exclusions to results. The following example illustrates one allowed lookup. The flags alone do not enforce the full policy.
 
 ```bash
 git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
     -c diff.external= -c core.pager=cat -c credential.helper= \
-    -c protocol.file.allow=user --no-optional-locks \
-    <read-only command>
+    -c protocol.allow=never --no-optional-locks --no-pager \
+    rev-parse --verify HEAD
 ```
 
-File contents are read with `git cat-file --batch` (raw blobs) instead of checkouts, so no clean/smudge filter or textconv driver runs; `diff` commands add `--no-ext-diff --no-textconv`. The wrapper is the only Git entry point in the core (lint rule forbids direct `git` subprocess calls elsewhere), and a regression test uses a fixture repository with malicious hooks, filters and fsmonitor configuration to prove nothing executes. Once a repository is trusted, normal Git behaviour (including the user's own hooks) applies to explicitly requested operations only. Use isolated execution and explicit consent for trusted project code. Plugins are separate trust decisions. Revocation cancels applicable pending permissions and returns to limited inspection; never execute on a stale trust decision.
+File contents are read with `git cat-file --batch` (raw blobs) instead of checkouts, so no clean/smudge filter or textconv driver runs; `diff` commands add `--no-ext-diff --no-textconv`. The wrapper is the only Git entry point in the core (lint rule forbids direct `git` subprocess calls elsewhere), and a regression test uses a fixture repository with malicious hooks, filters and fsmonitor configuration to detect unexpected execution, writes and network access. Once a repository is trusted, normal Git behaviour (including the user's own hooks) applies to explicitly requested operations only. Use isolated execution and explicit consent for trusted project code. Plugins are separate trust decisions. Revocation cancels applicable pending permissions and returns to limited inspection; never execute on a stale trust decision.
 
 The user can configure **independent allow/deny policies** for indexing, recording, export, and optional AI access. Cover repository paths/files/directories, symlinks, named topics and service/action payloads, individual parameters, log streams, recordings and derived metadata. Conservative starting exclusions include known private-key/credential locations, environment secret files and tokens, plus generated caches; permit user-reviewed additions. Deny rules and explicitly ungranted content take precedence; policy is enforced on path resolution and data delivery, including summaries, search snippets, dependency previews, Git diffs/history, logs, attachments, recordings and exported derived values. A title/placeholder may indicate an excluded item without exposing its contents. No secret values in approval cards, audit logs, error output or generated summaries. Do not describe default detection as exhaustive.
 
@@ -367,6 +375,7 @@ Runtime graph observation requires no source adapter. Each language plug-in hand
 Use pinned tree-sitter parser and grammar versions, including CMake grammar. Tree-sitter is chosen because it can parse partially written/non-compiling source without building it, unlike an approach requiring a complete compilation environment. Optional libclang precision later; do not rely on regex as the primary parser. The adapter corpus includes real rclpy/rclcpp examples, components, lifecycle nodes, includes, templates, dynamic names, syntactically incomplete code and false positives. Check supported grammars in CI on both ROS distros.
 
 ```python
+from __future__ import annotations
 from typing import Protocol
 
 class LanguageAdapter(Protocol):
@@ -431,7 +440,8 @@ One source implementation can spawn several runtime instances and one process/co
 
 | ID | Meaning / construction |
 |---|---|
-| WorkspaceId | Stable locally generated UUID persisted in portable workspace metadata; support runtime-only view IDs |
+| WorkspaceId | Portable project UUID for layouts and associations. Allocate a temporary ID for a runtime-only view. |
+| CheckoutId | Local identity of an opened workspace root. Keep it outside portable files. |
 | RepositoryId | Persistent ID of each repository associated with workspace; root/remote hints not treated as unique secrets or universal IDs |
 | SourceId | Stable ID of source implementation (repo/package/executable or component class + source association); maintain rename mapping and revision-specific code hash |
 | TargetId | Stable user/agent-defined authenticated target identity; do not equate IP/hostname alone with target identity |
@@ -440,8 +450,11 @@ One source implementation can spawn several runtime instances and one process/co
 | TopicId | Scoped topic identity by observed graph context + fully resolved topic name; separately keep every actual advertised/interface variant |
 | EndpointId | Endpoint identity within a collector/context and observation lifetime; use endpoint GID when provided as evidence, not a universal node ID |
 | RevisionId | Repository ID + commit, working-tree hash/dirty state; runtime build ID separate from currently checked-out code |
+| SourceVersionId | Unique key for one `(SourceId, RevisionId)` pair within the workspace. A non-Git tree uses a local snapshot revision. |
 
 Same code on a simulator and robot, or multiple instantiations with different namespace, creates **separate runtime instances** even when manually confirmed as same source. If two identically named observations appear, do not overwrite or automatically merge. Where exact distinction is impossible with ROS graph observations alone, record ambiguous endpoint claims / unresolved observations and ask for evidence rather than fabricating unique process assignments.
+
+Derive `CheckoutId` locally from the verified root identity. Reuse it across windows opening the same physical checkout, including path aliases. Give a clone or replacement root a new identity and start untrusted. Keep trust grants, credentials and recovery journals local. Coordinate writes by the affected physical resources, including the shared Git directory across worktrees. A portable workspace UUID or copied policy file cannot grant permissions or redirect recovery.
 
 ### 6.2 Correlation algorithm
 
@@ -460,14 +473,14 @@ Layered evidence; preserve the evidence used, confidence category, conflicts and
 
 Steps:
 1. Create scoped live observations from collector, track current/past endpoint identity, discovery timestamps and expiry. Trust target/process data only from the appropriate authenticated observation source.
-2. Link launch record to runtime candidate if target/domain, timing, name and executable/component evidence agrees; record actual revision when known. Separate separate start lifetimes, PID reuse and component re-loads. For local unwrapped processes, inspect metadata only if permitted; process cmdline alone may not uniquely enumerate internal nodes.
+2. Link launch record to runtime candidate if target/domain, timing, name and executable/component evidence agrees; record actual revision when known. Distinguish start lifetimes, PID reuse and component re-loads. For local unwrapped processes, inspect metadata only if permitted; process cmdline alone may not uniquely enumerate internal nodes.
 3. Find source candidates based on repository/package/executable/component and resolved file membership. Determine candidate code and built artifacts independently from checked-out source.
 4. Resolve declared endpoints using evidence-backed namespace/remaps/static substitutions. Compare with runtime endpoints by kind, resolved name and interface identity. Do not claim mismatch for dynamic/unparsed or unknown condition.
 5. Store association as `verified`, `inferred`, `manual`, `unresolved` (with evidence, candidates and conflict reasons). Automatic association only on adequate non-conflicting evidence; never erase distinct observations.
 6. If ambiguous, UI asks whether instances associate to the same source implementation or remain distinct; user may defer. Example: two `/controller` observations on simulator and robot can link to one source but must never become one runtime instance. Persist manual source mapping with reason, scoped to target/repo and re-evaluate after material changes. Record manual disassociation, node/file rename and moved source.
 7. On restart or branch switch, retain source identity, named layout and source history where valid; new runtime lifetime and revision evidence as appropriate. Preserve historical relations, not current stale links.
 
-ROS graph provides endpoint data such as node name, namespace, type, QoS and endpoint GID; a GID identifies an endpoint observation, not a guaranteed universal process/node ID. Component, host and process identity are unavailable in every externally launched graph. Document these limitations clearly; the remote wrapper improves attribution without being required to inspect a system.
+ROS graph provides endpoint data such as node name, namespace, type, QoS and endpoint GID; a GID identifies an endpoint observation, not a guaranteed universal process/node ID. Component, host and process identity may be unavailable for externally launched nodes. Document these limitations clearly; the remote wrapper improves attribution without being required to inspect a system.
 
 ### 6.3 Code / declared / runtime layers
 
@@ -500,6 +513,8 @@ This visual state diagram is an explanatory projection, not a single exclusive e
 
 Pydantic classes are source of truth; JSON Schema generates TypeScript. Use default factories for collections and stable, typed IDs. Keep records linked rather than duplicating objects or overloading `SystemModel` with a single branch/distro field.
 
+Index `sources` by `SourceVersionId`. Group versions by `source_id` for summaries and history. Two branches with different contents can coexist. For uncommitted changes include the content snapshot in the revision identity. Link a running binary to a specific version only when provenance supports it. A confirmed source with an unknown build keeps a null `source_version_id`. Validate key and reference consistency when accepting a snapshot or delta.
+
 ```python
 from __future__ import annotations
 from typing import Literal, Any
@@ -515,6 +530,7 @@ class Repository(BaseModel):
 
 class Workspace(BaseModel):
     id: str
+    checkout_id: str | None = None  # local only, omit from portable exports
     root: str | None = None
     repositories: list[str] = Field(default_factory=list)
     source_ids: list[str] = Field(default_factory=list)
@@ -532,11 +548,12 @@ class Revision(BaseModel):
 class Target(BaseModel):
     id: str
     label: str
-    kind: Literal['unknown','local','simulation','hardware','remote','recorded']
+    kind: Literal['unknown','local','remote','recorded']
+    environment: Literal['unknown','development','simulation','hardware','recorded'] = 'unknown'
     host_hint: str | None = None
     capabilities: list[str] = Field(default_factory=list)
     policy_id: str | None = None
-    environment_id: str | None = None
+    environment_id: str | None = None  # references the execution environment
     agent_compatibility: str = 'unknown'
 
 class ExecutionEnvironment(BaseModel):
@@ -587,7 +604,8 @@ class DeclaredEndpoint(BaseModel):
     adapter: str
 
 class SourceImplementation(BaseModel):
-    id: str
+    id: str  # SourceVersionId
+    source_id: str  # stable SourceId
     workspace_id: str
     revision_id: str
     package: str | None = None
@@ -621,7 +639,8 @@ class Association(BaseModel):
     id: str
     runtime_id: str
     source_id: str | None = None
-    candidates: list[str] = Field(default_factory=list)
+    source_version_id: str | None = None
+    candidates: list[str] = Field(default_factory=list)  # candidate SourceIds
     status: Literal['verified','inferred','manual','unresolved']
     evidence: list[Evidence] = Field(default_factory=list)
     reason: str | None = None
@@ -690,7 +709,7 @@ class SystemModel(BaseModel):
     targets: dict[str, Target] = Field(default_factory=dict)
     environments: dict[str, ExecutionEnvironment] = Field(default_factory=dict)
     contexts: dict[str, DomainContext] = Field(default_factory=dict)
-    sources: dict[str, SourceImplementation] = Field(default_factory=dict)
+    sources: dict[str, SourceImplementation] = Field(default_factory=dict)  # by SourceVersionId
     runtime: dict[str, RuntimeInstance] = Field(default_factory=dict)
     associations: dict[str, Association] = Field(default_factory=dict)
     interfaces: dict[str, InterfaceVariant] = Field(default_factory=dict)
@@ -705,7 +724,7 @@ This is a schema sketch, not finished source code. Add typed records for files/p
 
 ### 6.5 Persistent metadata
 
-Portable, user-reviewable files can include `.kinevium/summaries/<repo>/<package>/<source-id>.md`, layout JSON, explicit associations and notes. Front matter stores source ID, code hash, author/type and update timestamp. Manual semantic summary can be stale; factual structural details regenerate automatically. No model-specific, secret, ephemeral IDs or bulk recordings committed by default. Local journal and recovery state stored per workspace ID outside repository, with portable export controls.
+Portable, user-reviewable files can include `.kinevium/summaries/<repo>/<package>/<source-id>.md`, layout JSON, explicit associations and notes. Front matter stores source ID, code hash, author/type and update timestamp. Manual semantic summary can be stale; factual structural details regenerate automatically. No model-specific, secret, ephemeral IDs or bulk recordings committed by default. Local journal and recovery state stored per local CheckoutId outside repository, with portable export controls.
 
 ## 7. Runtime observation, inspector and diagnostics
 
@@ -844,6 +863,8 @@ Use a durable SQLite event journal (WAL/appropriate sync, migration and integrit
 
 `kind: remote` may have `environment: simulation|hardware|development|unknown`; physical classification controls restrictions regardless of transport. Do not trust AI-written config or labels such as `sim` alone to grant privileges. Target policy lives in trusted local configuration/agent policy with explicit human selection, not solely user-editable source in an agent worktree. An implicit local target is inspection-only until explicitly authorised for operations. User can centrally disable AI or any connection; classification reminders when newly discovered hardware may be reachable. For an actuator-capable physical system KINEVIUM does not replace separate safety controls.
 
+`Target.kind` describes how the app reaches the target. `Target.environment` describes what it can affect. `ExecutionEnvironment.kind` describes where the process runs. A remote hardware target inside a container retains all hardware approvals. Unknown or contradictory classifications allow inspection only. A recorded target stays read-only. Recheck all three fields before dispatch and invalidate approvals after any material change.
+
 ```yaml
 # Optional workspace metadata — target hints; cannot grant permissions itself.
 targets:
@@ -906,7 +927,7 @@ KINEVIUM approval gates KINEVIUM-mediated actions. It cannot stop unrelated ROS 
 
 Read-only remote observation should work via standard ROS discovery where network policy allows even without agent. Agent is optional for local and external graphs, needed for reliable host/provenance, local sampling/recording and **KINEVIUM-mediated authorised remote commands**. No assumption that an IP address is a trusted identity. **Transport:** mutual TLS over WebSocket; use maintained standard cryptographic/TLS libraries.
 
-**Pairing method (decided): SSH-style fingerprint verification plus a one-time token.** No PAKE (not available in Python's `cryptography`) and no short human code.
+**Pairing uses an operator-verified full certificate fingerprint and a one-time token.**
 
 1. On the robot, the operator runs **`kinevium-agent pair`** in an interactive session (e.g. over SSH). It opens a pairing window of at most 5 minutes and prints, **to that terminal only** (never to journald, files or the service log):
    - the agent's **full SHA-256 certificate fingerprint**, as hex and as a **QR code**;
@@ -920,9 +941,9 @@ The agent **service** (systemd) never prints secrets; pairing is only possible t
 **Authentication and certificate lifecycle (decided requirements):**
 
 1. Agent and desktop generate keys and cryptographically random, sufficiently strong authentication secrets using maintained OS/library mechanisms; store keys/tokens in least-access, owner-only credential storage. No low-entropy default credentials, secrets in project Git or printing secret values to persistent logs. Pairing is disabled by default and opened deliberately by the operator for a bounded, short-lived window.
-2. **Explicit certificate verification** on pairing: verify full trusted certificate fingerprint or trusted CA/identity through a separate operator-verified channel; no unchecked trust-on-first-use, shortened fingerprint as sole proof, blanket certificate verification bypass or accepting unexpectedly changed certificate. Authenticate both peers by proof of key possession in the reviewed handshake; only disclose pairing credential within the already authenticated protected exchange. Prefer standards-based authentication/pairing mechanisms; an optional short human entry code requires reviewed entropy and online-guessing controls, not sole certificate authentication.
-3. Pairing secrets are unique, time-limited, single-use, robustly generated, scoped and invalidated on success, expiry or cancellation. Implement per-agent/client and global rate limiting/backoff on repeated failure; rate state cannot be bypassed simply by repeatedly reopening a window. Provide clear operator recovery, never fallback to unauthenticated access. Record failures without secrets. Establish verified peer pins or validated CA identity and explicit target identity; retain trust provenance.
-4. Subsequent sessions use mutually authenticated TLS with certificate validity, intended identity/pin or trusted chain verification; authorization follows separately. **Certificate lifetime: 1 year.** Renewal is automatic over the existing authenticated channel starting 30 days before expiry (new certificate signed into the pin set, old one retired after confirmation); an expired certificate without renewal requires re-pairing. Enforce expiry, credential revocation, session termination and invalidation of pending approvals when trust changes. Support certificate renewal/rotation via authenticated operator-authorised procedure with new identity verification; if old keys unavailable/host reinstalled or unexpected certificate change, revoke obsolete trust, refuse connection and require explicit re-pairing via a verified channel. No silent auto-trust after loss of identity. Audit pairing, rotation, expiry, revocation and failures, not private keys/secrets.
+2. Verify the complete SHA-256 fingerprint against the trusted interactive display. A QR scan assists entry. Require explicit operator confirmation before sending the token. Reject mismatches and unexpected identity changes. Require proof of possession of the client key through the TLS library before enabling a paired session. Short codes, silent first-use trust and verification bypasses are forbidden.
+3. Pairing secrets are unique, time-limited, single-use, robustly generated, scoped and invalidated on success, expiry or cancellation. Implement per-agent/client and global rate limiting/backoff on repeated failure; rate state cannot be bypassed simply by repeatedly reopening a window. Provide clear operator recovery, never fallback to unauthenticated access. Record failures without secrets. Establish verified peer pins and explicit target identity; retain trust provenance.
+4. Use mutually authenticated TLS with validity, peer identity and pin checks on each connection. Certificates last one year. Begin automatic renewal 30 days before expiry over the existing authenticated channel. Verify the replacement key and peer identity, confirm the new pin on both sides, then retire the previous pin. Reject expired, revoked or unexpectedly changed credentials. If the trusted channel or key is lost, revoke the old association and pair again interactively. On revocation or loss of trust, close sessions and invalidate pending approvals. Check permissions separately for each operation.
 5. After authentication, exchange protocol compatibility and capability manifests plus stable target IDs. Read-only default. Mutations require validated permissions and target-side coordination/approval; no generic remote shell. Agent runs under least privilege, resolves workspace/launch paths against approved scopes, enforces sensitive data exclusions and records process/instance/operation outcomes. Do not store pairing secrets in project Git. All agent↔core structured data/commands use authenticated transport. No custom ROS metadata/control message package.
 
 Security review in Phase 0 includes threat model (MITM, unauthorized client, guessing, replay, identity replacement, revoked or expired certificates, leaked credentials and trust-change races), prototype handshake and secure negative tests. The full remote implementation and certificate lifecycle pass Phase 4 gates with a repeated security self-review before public release; do not enable operational remote control until those checks pass.
@@ -938,7 +959,11 @@ ROS 2 discovery setup is documented per distro and RMW. Jazzy supports discovery
 
 The mTLS WebSocket control channel is independent of the RMW, subject to reachable/authenticated network and transport validation. Reference compatibility tests: Fast DDS and Cyclone DDS LAN for Humble/Jazzy, optional Zenoh bridge and `rmw_zenoh` for each candidate distro/architecture where actually available, including simulated packet loss/latency, permitted topic routing, type support, domain and duplicated observations. Do not claim both Zenoh approaches support both distros until verified. If a candidate is unavailable or fails, document the unsupported combination, retain native DDS/other validated methods and revisit after testing. No automatic middleware switch or bridge installation. Multicast/Wi-Fi reliability, firewalls, NAT, discovery servers and multiple disconnected networks may require deployment configuration. DDS observations are untrusted metadata until corroborated by authenticated agent; a trusted LAN model may suffice for passive experimentation, **not** unrestricted remote control. SROS2 documentation covers strict DDS authentication/access policy where available and appropriate, including distinct enclaves and permissions. Display active transport/security capability, not a misleading blanket secure icon.
 
-Local endpoints: bind WebSocket and MCP HTTP to `127.0.0.1`, use random per-launch credentials or explicit scoped tokens, no unrestricted origin in Electron. Protect agents/API with least privilege; do not expose ports/credentials automatically. Secure Electron: context isolation, no Node integration in renderer, restrictive preload IPC, Content Security Policy, input/path validation and safe subprocess argument vectors (never interpolate a shell string). Treat source, messages, logs, project metadata and descriptions as untrusted display data; sanitize Markdown/HTML and prohibit command execution from contents. Store desktop tokens, keys and pins with **Electron `safeStorage`** (encrypted with the system keyring via libsecret); if no keyring is available, fall back to an owner-only (0600) file under `~/.local/share/kinevium/` with a visible warning. Credentials are **never** written to the project, `.kinevium/`, recordings, exports or Git; a pre-commit check in the KINEVIUM repo and a scanner test for user workspaces enforce this. Limit log exposure, allow revoke/rotate. Document trusted-network assumptions and threat boundaries.
+Local endpoints: bind WebSocket and MCP HTTP to `127.0.0.1`, use random per-launch credentials or explicit scoped tokens, no unrestricted origin in Electron. Protect agents/API with least privilege; do not expose ports/credentials automatically. Secure Electron: context isolation, no Node integration in renderer, restrictive preload IPC, Content Security Policy, input/path validation and safe subprocess argument vectors (never interpolate a shell string). Treat source, messages, logs, project metadata and descriptions as untrusted display data; sanitize Markdown/HTML and prohibit command execution from contents.
+
+**Desktop credential storage.** Keep secrets in the main process. Check Electron `safeStorage` availability and the selected Linux backend before persisting anything. Use a supported keyring. Treat `basic_text` as unavailable. If an existing keyring is locked, offer unlock/retry or session-only use. Never downgrade an existing store automatically.
+
+If no secure backend is available, default to memory for this session. The user may explicitly choose local file storage after a warning that other processes running as that user could read it. Create a private directory (0700) under `~/.local/share/kinevium/` and an owner-only file (0600) outside every workspace. Reject symlinks, wrong ownership and unsafe permissions. Keep a visible warning while this option is active and offer migration when a keyring becomes available. Credentials are **never** written to the project, `.kinevium/`, recordings, exports or Git; a pre-commit check in the KINEVIUM repo and a scanner test for user workspaces enforce this. Limit log exposure, allow revoke/rotate. Document trusted-network assumptions and threat boundaries.
 
 ### 9.5 Multiple developers: authoritative target-side operation manager
 
@@ -1078,17 +1103,27 @@ MCP clients initiate tool calls; the app cannot assume ability to drive their mo
 
 Show optional actor colours as overlay only, pulsing for known in-progress MCP writes, pending commit state, acceptance/rejection and dependencies. Individual or session acceptance and controlled rebase are human actions (§8); all client changes are reasoned, reviewable and recoverable. When assistant edits directly outside KINEVIUM, filesystem watcher reflects saved state and no invented individual MCP event. Agents run on isolated domains only after explicit simulation authorisation; this does not protect hardware by itself. Enforced agent policy and approval gates are required.
 
-## 12. App ↔ core protocol and data boundaries
+## 12. App and core protocol and data boundaries
 
 Local WebSocket random loopback port and authenticated handshake; process supervising via Electron main/preload. Schema version + capabilities negotiated; reject incompatible operations with helpful errors, upgrade path. IDs are explicit and scoped; commands include `cmd_id`, target/revision as appropriate, version/preconditions. SNAPSHOT followed by monotonically sequenced deltas; on gap/disconnect request fresh snapshot (no guessed state). Per-client subscriptions for data views and bounded backpressure / priority: approvals/errors/graph ahead of large samples. Separate diff stream and message payload references; no unrestricted large JSON broadcast. Replay marks frames read-only and carries recorded time/context. All paths relative to approved workspace; validate on core, never trust UI or connected AI alone.
+
+**Initial local contract (D70).** Start with protocol `1.0` and model schema `1`. Version each independently of this document and the application release. Authenticate before exposing workspace data. Negotiate the common capabilities, reject unsupported major or schema versions, and allow degraded read-only operation only for a documented compatible subset. No downgrade may skip authentication or policy checks.
+
+| App state | What the user can do |
+|---|---|
+| Offline | Work with available local or recorded data without a live ROS connection. Show which data is available. |
+| Connected | Apply a complete authenticated snapshot, then accept matching deltas. Only enable commands allowed by policy and negotiated capabilities. |
+| Disconnected / resynchronising | Mark the last view stale, disable live actions and request a replacement snapshot. Keep unsaved local edits separate. |
+
+Assign a fresh `stream_id` after reconnection, resynchronisation or a change of subscription scope. The snapshot sequence equals `model.sequence`. Apply each delta atomically only if its stream matches, `prev_seq` equals the last applied sequence and `seq = prev_seq + 1`. Ignore old streams and duplicates. On a gap or invalid patch, freeze the live view and resynchronise. Reconcile interrupted commands by operation ID against the journal. Never automatically repeat a mutation.
 
 **Core → app**
 
 | Message type | Payload sketch |
 |---|---|
 | `hello` | `{protocol_version, supported_capabilities, schema_version, workspace_ids, contexts, mode, permissions}` |
-| `snapshot` | `{seq, model}` (scope/filter/pagination as needed) |
-| `delta` | `{seq, prev_seq, t, ops}` (JSON Patch style or typed equivalent) |
+| `snapshot` | `{stream_id, seq, model}` (scope/filter/pagination as needed) |
+| `delta` | `{stream_id, seq, prev_seq, t, ops}` (JSON Patch style or typed equivalent) |
 | `activity` | `{operation_id, change, status, scope}` |
 | `log` | `{time, source, severity, stream, line, scope}` |
 | `build_log`, `test_result` | `{operation_id, package_id, revision_id, ..., status}` |
@@ -1192,7 +1227,7 @@ All numeric requirements below are **engineering targets**, not verified perform
 
 ### 14.2 Remote agent
 
-Minimal headless ROS package on x86-64/ARM64 (including suitable Jetson/Raspberry Pi/industrial computers), no GPU requirement for basic monitoring, proposed 1–2 available CPU cores and <150 MB incremental memory during basic observation, excluding ROS and recording/decoding buffers. High-bandwidth recording, multiple domains, image decoding and local ROS processes consume additional resources; measure before setting limits. Agent core dependencies should be minimal, source-buildable, ideally standard ROS APIs for passive work plus audited authenticated transport dependencies. Test constrained reference board and x86 Linux host.
+Minimal headless ROS package on x86-64/ARM64 (including suitable Jetson/Raspberry Pi/industrial computers), no GPU requirement for basic monitoring, proposed 1–2 available CPU cores and <150 MB incremental memory during basic observation, excluding ROS and recording/decoding buffers. High-bandwidth recording, multiple domains, image decoding and local ROS processes consume additional resources; measure before setting limits. Agent core dependencies should be minimal, source-buildable, ideally standard ROS APIs for passive work plus reviewed libraries for authenticated transport. Test constrained reference board and x86 Linux host.
 
 ### 14.3 Targets and budgets
 
@@ -1252,7 +1287,22 @@ Reference ROS installations: Ubuntu 22.04/Humble (Python 3.10) and Ubuntu 24.04/
 
 **Ubuntu library API validation (decided).** The agent depends on Ubuntu's own `python3-websockets` and `python3-cryptography`, and their versions differ between 22.04 and 24.04 (the `websockets` API in particular changed between major versions). All use goes through `kinevium_agent/compat/`, which exposes only the small surface the agent needs (TLS server/client with client-certificate verification, send/receive, close; key generation, certificate creation, fingerprinting). A Phase 0 validation suite runs that surface against the exact apt versions on both reference releases and both architectures; the agent checks versions at startup and refuses to run with an untested major version, with a clear message. Other ROS distributions and OSes after 1.0; best effort other Linux distributions with known ROS env/compatible graphics. App is distro-independent except supervising correct core processes. A single desktop may supervise separate collector environments; do not mix Python ABI or incompatible sourced overlays within one process.
 
-Example developer workflow (adapt to real repo/ROS environment and pin dependency versions in implementation): install supported ROS distribution using its standard instructions; create test colcon workspace, `python3 -m venv --system-site-packages`, install pinned core dependencies (Pydantic 2, websockets, watchdog, tree-sitter/grammar packages, Git tooling, zstandard, optional MCP SDK); source matching ROS setup, `colcon build --symlink-install --base-paths <repo>/core`, source install setup, then `npm ci` and app development script. Provide exact pinned commands once repository exists. Do not execute arbitrary user workspace build by default. Offline first-run resolves installed ROS path (`/opt/ros/humble`, `/opt/ros/jazzy` or selected path), starts distro-specific system-Python venv with access to installed rclpy, installs bundled wheels from offline wheelhouse using no-index, and starts core. No automatic download of missing dependencies; report missing ROS/type support, offer docs. Handle ABI/OS and venv upgrade/migration, detect no ROS for static non-ROS workspace view rather than crashing. AppImage portability depends on compatible OS/ROS installation; do not claim every distro guaranteed.
+**Developer setup for a trusted KINEVIUM checkout.** Follow the repository’s `CONTRIBUTING.md`. Use the matching ROS setup, colcon, uv, Node 22 and the pnpm version pinned in `app/package.json`. Run the following from the repository root with the reference ROS environment sourced. The root uv environment provides development tools. Use the ROS system Python for colcon. Keep the agent deployment apt-only.
+
+```bash
+uv sync --group dev --locked
+colcon build --base-paths core --symlink-install
+source install/setup.bash
+cd app
+pnpm install --frozen-lockfile
+pnpm check
+pnpm build
+pnpm dev
+```
+
+This sequence describes the developer workflow. It does not authorise building a workspace opened in the app. The Phase 0 handshake remains a deliverable.
+
+**Packaged application.** Offline first-run resolves installed ROS path (`/opt/ros/humble`, `/opt/ros/jazzy` or selected path), starts distro-specific system-Python venv with access to installed rclpy, installs bundled wheels from offline wheelhouse using no-index, and starts core. No automatic download of missing dependencies; report missing ROS/type support, offer docs. Handle ABI/OS and venv upgrade/migration, detect no ROS for static non-ROS workspace view rather than crashing. AppImage portability depends on compatible OS/ROS installation; do not claim every distro guaranteed.
 
 | Artifact | Distribution |
 |---|---|
@@ -1270,13 +1320,13 @@ Open external editor at file and line using validated argv template, never shell
 
 ### 15.4 CI and quality gates
 
-Full unit/integration suite on Humble and Jazzy from setup, build/test core + adapter corpus + lint/type checks (`ruff` py310, mypy/TS) and app build; CI builds AppImages for x86-64 and ARM64 using compatible runners, ARM64 field test and architecture-specific wheels. Use reproducible pinned deps; test clean installation on representative OS including offline wheelhouse. Protocol version migration and mixed-version safe fallback, sandbox/read-only and denied mounts, credential/path exclusion, path traversal and symlink escape, file-consent/revocation, auth/replay/expired approval and certificate rotation/re-pairing, workspace and target concurrent conflicting operations, container execution policy, resumable transfer integrity, recovery failures, repository/worktree dirty state, graphs with duplicate names/multiple types/multiple contexts, static launch no-execution regression, recording loss/clock/migration and imports. Run dedicated reference hardware performance metrics rather than claiming arbitrary CI framebuffer FPS. Include issue/security report process, dependency updates and licence review. Phase 0 defines a documented threat model, security review of authentication/pairing and sandbox policy, trust/exclusion/consent enforcement, static analysis, dependency vulnerability and licence scans, secret scanning, dependency inventory/SBOM, and negative tests of basic policy gates; rerun continuously and self-review before remote operational enablement and public release. Findings must have owners, severity and remediation/explicit residual-risk decision. **What "security review" means here (decided):** a documented self-review by the two developers against the threat model, automated scans in CI, and a **public call for review** before 1.0. The docs describe exactly that and never use the word "audited" unless an external review has actually taken place.
+**Planned CI and release coverage.** Run the unit and integration suites for both ROS distributions. Build and test the core, run the adapter corpus, check types and lint, and build the app. Add AppImage builds for x86-64 and ARM64, architecture-specific wheels and an ARM64 field test. Use reproducible pinned deps; test clean installation on representative OS including offline wheelhouse. Protocol version migration and mixed-version safe fallback, sandbox/read-only and denied mounts, credential/path exclusion, path traversal and symlink escape, file-consent/revocation, auth/replay/expired approval and certificate rotation/re-pairing, workspace and target concurrent conflicting operations, container execution policy, resumable transfer integrity, recovery failures, repository/worktree dirty state, graphs with duplicate names/multiple types/multiple contexts, static launch no-execution regression, recording loss/clock/migration and imports. Run dedicated reference hardware performance metrics rather than claiming arbitrary CI framebuffer FPS. Include issue/security report process, dependency updates and licence review. Phase 0 defines a documented threat model, security review of authentication/pairing and sandbox policy, trust/exclusion/consent enforcement, static analysis, dependency vulnerability and licence scans, secret scanning, dependency inventory/SBOM, and negative tests of basic policy gates; rerun continuously and self-review before remote operational enablement and public release. Findings must have owners, severity and remediation/explicit residual-risk decision. **What "security review" means here (decided):** a documented self-review by the two developers against the threat model, automated scans in CI, and a **public call for review** before 1.0. The docs describe exactly that and never use the word "audited" unless an external review has actually taken place.
 
 ### 15.5 Team, workflow and tooling (decided)
 
 **Team.** Luca Bonetti (repository owner) and Davide Martinelli (@DottorBooom, collaborator with write access). Work is split **per task** from a shared board; neither owns a fixed area. Natural fit for Phase 0: Davide on Python/C++ ROS work (fixtures, compat checks, `rosbags`/Zenoh/MCAP verification, pairing prototype), Luca on the app shell, the app↔core handshake and the schema → TypeScript pipeline.
 
-**Development hardware: all four reference combinations on real machines.**
+**Reference hardware to validate**
 
 | Combination | Machine |
 |---|---|
@@ -1286,13 +1336,13 @@ Full unit/integration suite on Humble and Jazzy from setup, build/test core + ad
 | Jazzy / Ubuntu 24.04 / ARM64 | Raspberry Pi 4/5 with Ubuntu 24.04 |
 | Other Linux (best effort) | One developer's other distro, ROS via Docker or source |
 
-CI also runs on GitHub-hosted runners for all four combinations; real hardware is for agent, pairing, `bwrap` and performance checks.
+The repository CI configuration targets all four core combinations. The app check and build target Ubuntu 24.04 x86-64. Record actual workflow results separately. Validate pairing, sandbox behaviour and performance on real machines. AppImage delivery on both architectures is a later release requirement.
 
-**Git workflow.**
-- Protected `main` (ruleset): PR required, **CI and DCO checks must pass**, no required review (**self-merge** allowed), no force-push or deletion.
+**Git workflow for contributors.** This governs the KINEVIUM repository. Users accepting changes in their own workspaces follow §8.
+- Protect `main`. Require a PR and green `ci-ok`, `DCO` and `Validate PR title` checks. Allow self-merge after checks pass. Ask the other maintainer to review security-sensitive changes. Prohibit force pushes and deletion.
 - **Squash merge only**; the PR title becomes the commit message and must follow **Conventional Commits** (`feat:`, `fix:`, `docs:`, `ci:`, `refactor:`, `test:`, `chore:`, `security:`), checked by a workflow.
-- Every commit signed off (`git commit -s`), enforced by the **DCO GitHub App**.
-- **Dependabot**, **secret scanning with push protection** and **CodeQL** enabled.
+- Sign off every commit (`git commit -s`). Verify enforcement by the DCO GitHub App.
+- Verify the ruleset, Dependabot, secret scanning with push protection and CodeQL in repository settings. Record any unavailable features and the equivalent checks used in CI.
 
 **Tracking.** GitHub Issues + one **Projects** board (Todo / In progress / Review / Done); milestones **Phase 0 … Phase 8**; labels `app`, `core`, `agent`, `security`, `ci`, `docs`, `compat`, `good first issue`.
 
@@ -1308,25 +1358,25 @@ CI also runs on GitHub-hosted runners for all four combinations; real hardware i
 | Commits | **Conventional Commits** in PR titles, DCO sign-off |
 | Docs | **MkDocs Material** (Mermaid enabled), published to GitHub Pages |
 
-**Before the first public commit:** TMview search for KINEVIUM (and close spellings) in classes 9 and 42, EU and Italy; record date and result in §18.
+**Name check:** preliminary TMview search recorded on 21 December 2026 in §18.1; formal trademark clearance remains a 1.0 release gate.
 
-**First Phase 0 issues** (created by `scripts/create_issues.sh` in the repository skeleton):
+**Phase 0 issue register.** The 13 linked issues were open at review on 21 December 2026. The setup and CI descriptions above refer to [repository revision `d15e893`](https://github.com/lucabonne/kinevium-workbench/tree/d15e89337447aaa9c66606d256edcd23c3d2f1c8). Link each result to the tested commit, environment and evidence. A task listing alone does not establish a pass.
 
-| Issue | Labels |
-|---|---|
-| App ↔ core handshake: Electron starts the core, authenticated local WebSocket, "connected" state | app, core |
-| `SystemModel` in Pydantic → JSON Schema → generated `protocol.ts` | core, app |
-| Hardened Git wrapper + malicious-repository regression fixture | core, security |
-| Workspace trust states + exclusion policy schema | core, security |
-| Threat model document | security, docs |
-| `bwrap` sandbox prototype + isolation tests on 22.04 and 24.04 | security |
-| SSH-style pairing prototype (`kinevium-agent pair`) + negative tests | agent, security |
-| Compat module for `python3-websockets` / `python3-cryptography` | agent, compat |
-| Verify `rosbags`: licence, coverage, correctness | core, compat |
-| MCAP plugin on Humble; Zenoh bridge / `rmw_zenoh` availability matrix | compat |
-| `mixed_robot_ws` fixture with all deliberate faults | core |
-| `safeStorage` credential store + leak checks | app, security |
-| CI: secret scanning, dependency/licence scan, SBOM | ci, security |
+| Issue | Scope | Labels | Evidence for review |
+|---|---|---|---|
+| [#3](https://github.com/lucabonne/kinevium-workbench/issues/3) | App ↔ core handshake: Electron starts the core, authenticated local WebSocket, "connected" state | app, core | Show a valid connection, rejected token, disconnect, sequence gap and fresh snapshot. |
+| [#4](https://github.com/lucabonne/kinevium-workbench/issues/4) | `SystemModel` in Pydantic → JSON Schema → generated `protocol.ts` | core, app | Generate types twice with identical output. Fail CI on drift. Round-trip two revisions of one source. |
+| [#6](https://github.com/lucabonne/kinevium-workbench/issues/6) | Hardened Git wrapper + malicious-repository regression fixture | core, security | Prove the fixture opens without executing repository code or writing to it. |
+| [#7](https://github.com/lucabonne/kinevium-workbench/issues/7) | Workspace trust states + exclusion policy schema | core, security | Show that a clone starts untrusted and revoked grants no longer expose excluded files or derived data. |
+| [#9](https://github.com/lucabonne/kinevium-workbench/issues/9) | Threat model document | security, docs | Map each trust boundary to an owner, control and negative test. |
+| [#10](https://github.com/lucabonne/kinevium-workbench/issues/10) | `bwrap` sandbox prototype + isolation tests on 22.04 and 24.04 | security | Demonstrate permitted reads and denied file and network access. Verify refusal when isolation is unavailable. |
+| [#11](https://github.com/lucabonne/kinevium-workbench/issues/11) | SSH-style pairing prototype (`kinevium-agent pair`) + negative tests | agent, security | Demonstrate successful pairing and the failures in §17.2 without disclosing secrets. |
+| [#13](https://github.com/lucabonne/kinevium-workbench/issues/13) | Compat module for `python3-websockets` / `python3-cryptography` | agent, compat | Record apt versions and API smoke tests for all four combinations. |
+| [#14](https://github.com/lucabonne/kinevium-workbench/issues/14) | Verify `rosbags`: licence, coverage, correctness | core, compat | Compare supported decoded samples against generated ROS types. Record licence and exclusions. |
+| [#15](https://github.com/lucabonne/kinevium-workbench/issues/15) | MCAP plugin on Humble; Zenoh bridge / `rmw_zenoh` availability matrix | compat | Record a short bag and read it back. Report each Zenoh option separately per platform. |
+| [#16](https://github.com/lucabonne/kinevium-workbench/issues/16) | `mixed_robot_ws` fixture with all deliberate faults | core | Provide reproducible expected observations for each intentional fault, including identical node names across domains. |
+| [#17](https://github.com/lucabonne/kinevium-workbench/issues/17) | `safeStorage` credential store + leak checks | app, security | Exercise keyring, locked, unavailable and basic_text states. Check logs, Git and exports for test secrets. |
+| [#18](https://github.com/lucabonne/kinevium-workbench/issues/18) | CI: secret scanning, dependency/licence scan, SBOM | ci, security | Attach scan results and a software bill of materials to the tested revision. Assign owners to findings. |
 
 ## 16. Visual identity and design system
 
@@ -1387,13 +1437,33 @@ flowchart TD
 
 - [ ] Document trust boundaries/threat model: untrusted workspace and code, filesystem grants, remote identities/transport and protocol, agent/MCP access, container privileges, recordings/transfers, other operators, physical safety limits.
 - [ ] Prototype the decided SSH-style pairing (`kinevium-agent pair`, full fingerprint + QR, ≥128-bit one-time token, interactive-only output), 1-year certificates with renewal, revocation and re-pairing; negative tests for wrong fingerprint, wrong/reused token, revoked/expired credential, replay, unauthenticated client and changed target; confirm no secret reaches journald or files.
-- [ ] Prototype deny-by-default sandbox grants on reference environments: manual file selection and explicit user consent, no implicit AI access, no full-host root mount, no access to ungranted files or credentials; verify isolation cannot be bypassed; failure closed, no unsandboxed fallback. Test traversal, symlink/path changes, inherited descriptor/environment leakage and forbidden network.
+- [ ] Prototype deny-by-default sandbox grants on reference environments: manual file selection and explicit user consent, no implicit AI access, no full-host root mount, no access to ungranted files or credentials; document the tested isolation boundaries and fail closed without an unsandboxed fallback. Test traversal, symlink/path changes, inherited descriptor/environment leakage and forbidden network.
 - [ ] Implement initial workspace trust and exclusion policy schema, per-operation permission checks, actor/target identity and approval binding; opening an untrusted repository performs no project execution or unreviewed Git hooks/filters. Implement the hardened Git wrapper and its malicious-repository regression test. Prototype process-safe workspace locking. (Target-side lease invariants move to Phase 4.)
 - [ ] Define version/capability negotiation and mixed-version read-only safe fallback. (Transfer manifest/checksum protocol and interrupted-transfer recovery move to Phase 5.)
-- [ ] Store desktop credentials via Electron `safeStorage` with 0600 fallback; add the credential-leak checks (repo pre-commit, workspace scanner test).
+- [ ] Verify `safeStorage` and D71. Test explicit consent, permissions and migration for fallback files. Run the pre-commit and workspace credential-leak checks.
 - [ ] Set up dependency locks, secret detection, source/dependency vulnerability and licence scanning, dependency inventory/SBOM, Electron isolation/IPC review, secure defaults, `SECURITY.md`, report process and test fixtures. Record review findings and remediation criteria; high-risk unmitigated defects in relevant security boundaries block privileged operations. Repeat deeper review at implementation milestones and before release.
 
-These are required engineering checks, **not claims that the security implementation already exists or has passed**.
+**Phase 0 exit review**
+
+All checks above are pending until supported by evidence. For each issue in §15.5, attach a reproducible test or report with the commit, OS, ROS distribution, CPU architecture, dependency versions, command or steps, expected and actual results, reviewer and date. For a failed or blocked check, record the affected capability, responsible maintainer and linked follow-up. Use synthetic data and test credentials in shared evidence.
+
+| Outcome | Decision |
+|---|---|
+| Required foundation passes | Close Phase 0 once the local demonstration, schema generation, fixture, four core CI combinations, app check and build, MIT licence, benchmark definitions and mandatory security prototypes have evidence. Review all 13 issue outcomes together. |
+| Required behaviour fails or lacks evidence | Keep the relevant issue and Phase 0 open. Work on independent read-only features may proceed. Block any operation whose security boundary failed. |
+| Optional capability unavailable | Record the affected combinations and prove safe degradation. Keep unsupported Zenoh options disabled pending Phase 4. If pure-Python decoding is unverified, use verified installed type support or show definitions and raw data with an unresolved status. |
+| Platform prerequisite missing | A missing sandbox must prevent evaluation. A missing MCAP plugin must produce an installation diagnostic. Prove these failure paths and the working paths on the reference systems. A diagnostic alone cannot establish required 1.0 support. |
+
+**Regression scenarios for D67–D72**
+
+1. Open a workspace through two aliases, then clone it. The aliases share a writer lock. The clone has no inherited grants or recovery operations.
+2. Load two revisions with one source ID and a running node of unknown build provenance. Both versions survive a snapshot round trip. Neither is silently assigned to the runtime.
+3. Present a remote hardware target inside a container. Verify that changing the connection, target or environment invalidates a pending approval. Use a test double with no physical actuation.
+4. Inject a duplicate, a gap and a delayed delta from an old stream. Check recovery against a clean snapshot and confirm that no mutation runs twice.
+5. Lock or remove the keyring. Verify that existing credentials remain protected and the app never writes a fallback file without consent.
+6. Mark a dependency available on only one architecture. Confirm that the compatibility matrix and UI make no support claim for the other architecture.
+
+Full target leases, container operation and field validation belong to Phase 4. Resumable transfer and recovery belong to Phase 5. Retain the release checks in §18 even after Phase 0 passes.
 
 **Phase 1:** runtime graph agrees with supported `ros2 node/topic/service/action` observations for mixed fixture, without conflating duplicate names/contexts; click every element, display typed variants, node detail and ambiguous evidence. Layout stable when inserting nodes, feedback loop visible, user can pin/collapse/save; synthetic ~500 node / 2,000-edge fixture meets measured targets or documents limitations and prioritised fixes. Works without Git or AI.
 
@@ -1401,7 +1471,7 @@ These are required engineering checks, **not claims that the security implementa
 
 **Phase 3:** deliberate fixture faults surface with scoped explanations, warnings only when evidence/expectations valid; QoS, multiple type variants, parameters/drift, TF, lifecycle/components and `/rosout` searchable. Custom schema resolved via local/install/workspace/agent paths as applicable, unresolved fallback accurate; compare receive rates on known steady reference topic; no low-rate warnings when sampler inactive/unavailable. No AI needed.
 
-**Phase 4:** agent inside a Docker container paired and operated as a target; optional per-container Docker CLI path shows the root-equivalent warning and is unavailable to AI; target-side lease prototype → implementation; mTLS WebSocket agent authentication with SSH-style pairing (explicit verified certificate identity, robust secret/rate limits, expiry/revocation/rotation and recovery/re-pairing) audited with negative tests including impersonation; candidate Zenoh bridge and end-to-end combinations evaluated under simulated packet loss only where available, with compatibility matrix and unsupported combinations recorded; native/container/remote execution environment tested; multiple observers and conflicting target mutations managed by authoritative agent; compatible mixed-version read-only fallback or refusal demonstrated; two or more independent target/domain collector contexts, same FQN separated, accurate launch/remote correlation when evidence available; remote read-only default, authenticated pairing/operations, simulation opt-in, audit and target approvals bound to exact operation. Tests verify revoked/expired/replayed/mismatched authorization and denial when target unknown. Start/stop on simulation verified; physical mutation approval flow tested with safe test harness, never unsafe real deployment. Agent-side limited data stats, include-chain coverage with unresolved conditions. Static analysis works if evaluation denied.
+**Phase 4:** agent inside a Docker container paired and operated as a target; optional per-container Docker CLI path shows the root-equivalent warning and is unavailable to AI; target-side lease prototype → implementation; mTLS WebSocket agent authentication with SSH-style pairing (explicit verified certificate identity, robust secret/rate limits, expiry/revocation/rotation and recovery/re-pairing) checked in a documented self-review with negative tests including impersonation; candidate Zenoh bridge and end-to-end combinations evaluated under simulated packet loss only where available, with compatibility matrix and unsupported combinations recorded; native/container/remote execution environment tested; multiple observers and conflicting target mutations managed by authoritative agent; compatible mixed-version read-only fallback or refusal demonstrated; two or more independent target/domain collector contexts, same FQN separated, accurate launch/remote correlation when evidence available; remote read-only default, authenticated pairing/operations, simulation opt-in, audit and target approvals bound to exact operation. Tests verify revoked/expired/replayed/mismatched authorization and denial when target unknown. Start/stop on simulation verified; physical mutation approval flow tested with safe test harness, never unsafe real deployment. Agent-side limited data stats, include-chain coverage with unresolved conditions. Static analysis works if evaluation denied.
 
 **Phase 5:** transfer manifest/checksum protocol designed and implemented here; user records System/Selected/Full/Flight recorder/Custom on example; import existing MCAP/SQLite bag without hallucinating absent project metadata, replay read-only graph/keyframes and messages, logs/params/diagnostics and timestamp uncertainty, compare two versions or recorded states, export SVG/PNG/PDF. Verify disk limits, segmented write/drop markers, remote local recording and configurable exclusions; interrupt and resume authenticated transfers, verify manifest/checksums and reject altered or out-of-scope paths. Kill process deliberately during safe simulation/build/edit/recording, recover commits/journal without auto-running unconfirmed operation; completed events persist immediately and ten-minute checkpoint works. Validate indexed seeking benchmark.
 
@@ -1411,7 +1481,7 @@ These are required engineering checks, **not claims that the security implementa
 
 **Phase 8:** user installs from offline-capable AppImage, confirms supported ROS environment on x86-64 and ARM64, runs examples and at least two unrelated real ROS projects without developer assistance; optional rover field test not prerequisite or focus. Verify runtime/model/recording accuracy, measured benchmarks/resource requirements, current supported distros/RMW and limitations, agent security guide, current MCP auth commands, adapter guide, licence/third-party notices, security reporting and name clearance. Public 1.0 only after release checklist, final documented security self-review, public call for review, testing and safety/security limitations documented; no public claim of compatibility, security or name clearance unless verified. No mandatory AI account/model, telemetry or network connectivity for core workflow.
 
-### 17.3 Decision log (consolidated accepted decisions)
+### 17.3 Decision log
 
 | ID | Settled decision |
 |---|---|
@@ -1472,15 +1542,26 @@ These are required engineering checks, **not claims that the security implementa
 | D55 | Terminal in untrusted workspace sources only `/opt/ros/<distro>`; trusted sources the workspace overlay too |
 | D56 | "Security review" = documented self-review + automated scans + public call for review; never "audited" without an external review |
 | D57 | Certificates valid **1 year**, renewed over the authenticated channel from 30 days before expiry |
-| D58 | Desktop credentials in **Electron `safeStorage`** (libsecret), 0600 fallback with warning; never in project, `.kinevium/`, recordings, exports or Git |
+| D58 | Desktop credentials in **Electron `safeStorage`** with a system keyring, 0600 fallback with warning and consent (D71); never in project, `.kinevium/`, recordings, exports or Git |
 | D59 | **Hardened read-only Git wrapper on every untrusted repository** (hooks, fsmonitor, external diff/textconv, filters, pager, credential helpers disabled; blobs via `cat-file`); sole Git entry point |
 | D60 | Agent's Ubuntu libraries accessed only through a validated **compat module**; untested major versions refused at startup |
+| D61 | **No timeline**; phases define order only; two developers may parallelise. Lease prototype moved to Phase 4, transfer protocol and container prototype out of Phase 0 |
 | D62 | Team: Luca Bonetti (owner) and Davide Martinelli; MIT copyright "Luca Bonetti and Davide Martinelli"; work split per task |
 | D63 | Git: protected `main`, PR + passing CI/DCO, self-merge allowed, squash-only with Conventional Commit PR titles |
 | D64 | Tooling: uv, pnpm, Svelte 5 + Vite (no SvelteKit), electron-builder, pytest + launch_testing, MkDocs Material |
 | D65 | Tracking on GitHub Issues + Projects; one milestone per phase |
-| D66 | All four reference combinations covered by real hardware (22.04/24.04 x86-64, Jetson JetPack 6, Raspberry Pi with 24.04) plus GitHub-hosted CI |
-| D61 | **No timeline**; phases define order only; two developers may parallelise. Lease prototype moved to Phase 4, transfer protocol and container prototype out of Phase 0 |
+| D66 | Verify all four reference combinations on real hardware (22.04/24.04 x86-64, Jetson JetPack 6, Raspberry Pi with 24.04) and in core CI |
+
+#### Recommended implementation defaults added in v0.12
+
+| ID | Remaining question | Recommended answer |
+|---|---|---|
+| D67 | Does trust follow a copied workspace? | Share portable metadata only. Bind trust, recovery and writer coordination to local checkout and resource identities (§6). |
+| D68 | How do two branches retain different versions of the same node? | Group by stable SourceId, index by SourceVersionId and leave uncertain runtime provenance unresolved (§6). |
+| D69 | Which rules apply to a remote hardware target? | Track connection, environment and execution context independently. Enforce all applicable restrictions. Ambiguity permits inspection only (§9). |
+| D70 | How should the first protocol recover from a disconnect? | Begin at protocol 1.0 and schema 1. Replace stale state from a fresh stream snapshot and reconcile interrupted commands (§12). |
+| D71 | What if secure storage is unavailable or locked? | Prefer session-only use. Require informed opt-in for the warned 0600 file when a keyring is unavailable. Never silently downgrade (§9). |
+| D72 | What qualifies as supported? | Record evidence for each OS, ROS, architecture and feature combination. Report untested, blocked and unsupported cases separately (§17.2 and §18.2). |
 
 ## 18. Name, release checks and remaining validation
 
@@ -1493,16 +1574,17 @@ These are required engineering checks, **not claims that the security implementa
 | Product / wordmark | `KINEVIUM` |
 | Name line | KINEVIUM — Open-source robotics workspace for ROS 2. |
 | Tagline | *See your robots take shape.* |
-| Repository | `kinevium-workbench` (author's personal GitHub) |
+| Repository | [`lucabonne/kinevium-workbench`](https://github.com/lucabonne/kinevium-workbench) |
+| Desktop application ID | `io.github.lucabonne.kinevium` |
 | ROS packages | `kinevium_core`, `kinevium_agent` |
 | Python plug-in entry points | `kinevium.adapters`, `kinevium.checks` |
 | MCP server ID | `kinevium` |
 | Workspace metadata | `.kinevium/`, optional `kinevium.yaml` |
 | Session export bundle | `.kinevium-session` |
 
-**Name check (21 Dec 2026):** web searches for "Kinevium" returned no software, robotics, GitHub or company use; results were only unrelated similar-sounding words. This is a much cleaner starting point than NODUS, but it is **not** a trademark clearance. "for ROS 2" is used descriptively to say what KINEVIUM works with; ROS is a trademark of Open Robotics, and the product name itself contains no ROS mark.
+The v0.11 review recorded a preliminary web search on 21 December 2026. It found no obvious exact-name conflict. This revision carries that historical note forward. Formal trademark and namespace checks remain pending. Use “for ROS 2” descriptively and keep the KINEVIUM wordmark independent.
 
-**TMview search (21 Dec 2026, tmdn.org/tmview, "contains" search, all participating offices):**
+**TMview search (21 Dec 2026, [tmdn.org/tmview](https://www.tmdn.org/tmview/), "contains" search, all participating offices):**
 
 | Query | Result |
 |---|---|
@@ -1510,17 +1592,17 @@ These are required engineering checks, **not claims that the security implementa
 | `KINEV` | Several marks with a shared prefix, none identical. Most relevant: **KINEVO** (Carl Zeiss Meditec AG; classes 9, 10; registered UK and Germany; Zeiss's robotic surgical visualisation system), **KINEVI** (classes 9, 11; UK registered, US filed), **KineVR** (class 42; France). Others are in unrelated classes (40, 44, 28, 15) or expired |
 | `KINEVIA`, `KINEVIO` | No rows shown (page may not have finished loading; re-check) |
 
-Assessment (not legal advice): no identical mark; the closest neighbour is KINEVO in class 9 in a robotics-adjacent medical field, sharing the `KINEV` prefix but with a different ending, pronunciation and market. Decide whether to proceed, or get qualified trademark advice, before making the repository public.
+Assessment (not legal advice): no identical mark; the closest neighbour is KINEVO in class 9 in a robotics-adjacent medical field, sharing the `KINEV` prefix but with a different ending, pronunciation and market. The repository is now public; re-check `KINEVIA`, `KINEVIO` and `KINEVIUM ROBOTICS` (EU and Italy, classes 9 and 42), record result links, reviewer and decision here, and obtain formal trademark clearance before 1.0.
 
-**Before public release (release gate):**
-- EUIPO eSearch / TMview search for KINEVIUM in software classes (9, 42) and other relevant jurisdictions; qualified advice before any registration.
-- Confirm availability: GitHub repo slug, PyPI and npm names (for adapter plug-ins and any published packages), ROS Index package names, desktop app ID, domain and social handles.
+**Before the 1.0 release — pending.**
+- Repeat the name search, include intended distribution markets and obtain qualified advice before any registration.
+- Verify availability of the package names actually being published, ROS Index identifiers, desktop ID, domain and relevant handles. The existing repository slug and configured desktop ID establish the project’s current identifiers only.
 - Optionally ask Open Robotics (info@openrobotics.org) to confirm the "for ROS 2" wording under its current trademark rules.
 - Record results with dates and links in this section.
 
-### 18.2 Remaining work is engineering validation, not open product scope
+### 18.2 Validation still required
 
-All product and architectural decisions are settled (§17.3). What remains is validation, scheduled by phase:
+D01–D66 record the accepted design. D67–D72 supply recommended defaults for implementation. No further product decision is needed to begin Phase 0 work. Use this register to track evidence as it becomes available.
 
 | Item | Where |
 |---|---|
@@ -1540,7 +1622,7 @@ All product and architectural decisions are settled (§17.3). What remains is va
 | Correlation scoring on both distros/RMWs; UI usability prototyping | Phases 1–4 |
 | Recording schema migration and throughput; reference hardware benchmarks | Phases 5, 8 |
 | Icon and wordmark for KINEVIUM | Phase 7 |
-| Trademark and namespace checks (§18.1) | Before public 1.0 |
+| Name and namespace checks (§18.1) | Preliminary TMview search recorded (21 Dec 2026); re-check variants, complete formal trademark clearance and check publication identifiers before 1.0 |
 
 Numeric defaults may be tuned from test results; record any change and its reason in the next revision.
 
@@ -1558,8 +1640,13 @@ Numeric defaults may be tuned from test results; record any change and its reaso
 - Open Robotics trademark rules: https://www.ros.org/imgs/TrademarkRulesAndGuidelines2022.pdf
 - EUIPO availability information: https://www.euipo.europa.eu/en/help-centre/tm/faq-search-availability
 - MIT licence reference: https://opensource.org/license/mit
+- [Electron safeStorage and Linux backends](https://www.electronjs.org/docs/latest/api/safe-storage)
+- [uv locking and syncing](https://docs.astral.sh/uv/concepts/projects/sync/)
+- [pnpm install and frozen lockfiles](https://pnpm.io/cli/install)
 
 ---
+
+**v0.12 · 21 December 2026.** Final pre-Phase 0 review. Added six recommended defaults, corrected model and protocol examples, aligned setup with the repository, linked 13 Phase 0 issues to evidence, and separated the publication check from release validation; merged with the recorded 21 December 2026 TMview search (§18.1) and updated to reflect public repository status. No test or formal trademark clearance is implied.
 
 **Revision note (v0.11):** adds team (Luca Bonetti, Davide Martinelli), Git workflow, tooling, tracking, hardware coverage and the first Phase 0 issue list (§15.5, D62–D66); repository skeleton created to match.
 
