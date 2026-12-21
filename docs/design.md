@@ -1502,6 +1502,16 @@ These are required engineering checks, **not claims that the security implementa
 
 **Name check (21 Dec 2026):** web searches for "Kinevium" returned no software, robotics, GitHub or company use; results were only unrelated similar-sounding words. This is a much cleaner starting point than NODUS, but it is **not** a trademark clearance. "for ROS 2" is used descriptively to say what KINEVIUM works with; ROS is a trademark of Open Robotics, and the product name itself contains no ROS mark.
 
+**TMview search (21 Dec 2026, tmdn.org/tmview, "contains" search, all participating offices):**
+
+| Query | Result |
+|---|---|
+| `KINEVIUM` | **No marks found** |
+| `KINEV` | Several marks with a shared prefix, none identical. Most relevant: **KINEVO** (Carl Zeiss Meditec AG; classes 9, 10; registered UK and Germany; Zeiss's robotic surgical visualisation system), **KINEVI** (classes 9, 11; UK registered, US filed), **KineVR** (class 42; France). Others are in unrelated classes (40, 44, 28, 15) or expired |
+| `KINEVIA`, `KINEVIO` | No rows shown (page may not have finished loading; re-check) |
+
+Assessment (not legal advice): no identical mark; the closest neighbour is KINEVO in class 9 in a robotics-adjacent medical field, sharing the `KINEV` prefix but with a different ending, pronunciation and market. Decide whether to proceed, or get qualified trademark advice, before making the repository public.
+
 **Before public release (release gate):**
 - EUIPO eSearch / TMview search for KINEVIUM in software classes (9, 42) and other relevant jurisdictions; qualified advice before any registration.
 - Confirm availability: GitHub repo slug, PyPI and npm names (for adapter plug-ins and any published packages), ROS Index package names, desktop app ID, domain and social handles.
