@@ -48,5 +48,6 @@ nav:
   - Compatibility: compatibility/matrix.md
   - Security:
       - Threat model: security/threat-model.md
+      - Findings register: security/findings.md
   - Maintainers:
       - Repository setup: maintainers/repo-setup.md
