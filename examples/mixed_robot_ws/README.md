@@ -9,7 +9,7 @@ Generic MIT-licensed mobile-robot example workspace used as the main Phase 0 tes
 - `src/mixed_robot_cpp/` (`ament_cmake`): plain executable (`driver_node`), composable component (`mixed_robot_cpp::FilterComponent`), and managed lifecycle node (`motor_lifecycle_node`).
 - `src/mixed_robot_bringup/` (`ament_cmake`): cross-format launch files in Python (`robot.launch.py`, `faults_scenario.launch.py`), XML (`perception.launch.xml`), and YAML (`control.launch.yaml`), plus shared `config/robot_params.yaml`.
 - `expected_observations.yaml`: machine-readable expectations for nodes, interfaces, topics, services, actions, launch include edges, and all seven deliberate faults.
-- `test_fixture_structure.py`: static `pytest` suite (no ROS installation required).
+- `core/kinevium_core/test/test_fixture_structure.py`: static `pytest` suite (no ROS installation required; collected by CI with the core tests).
 
 **Deliberate faults** (each must be matched against `expected_observations.yaml`):
 
@@ -85,5 +85,5 @@ ROS_DOMAIN_ID=12 ros2 run mixed_robot_py camera_publisher
 ## Static validation (no ROS required)
 
 ```bash
-python3 -m pytest examples/mixed_robot_ws/test_fixture_structure.py
+python3 -m pytest core/kinevium_core/test/test_fixture_structure.py
 ```

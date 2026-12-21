@@ -12,7 +12,11 @@ from typing import Any
 
 import pytest
 
-FIXTURE_ROOT = Path(__file__).resolve().parent
+REPO_ROOT = next(
+    (p for p in Path(__file__).resolve().parents if (p / "examples" / "mixed_robot_ws").is_dir()),
+    Path(__file__).resolve().parents[3],
+)
+FIXTURE_ROOT = REPO_ROOT / "examples" / "mixed_robot_ws"
 SRC_ROOT = FIXTURE_ROOT / "src"
 
 EXPECTED_PACKAGES: dict[str, str] = {
@@ -65,7 +69,9 @@ EXPECTED_INTERFACE_SPECS: dict[str, list[str]] = {
 
 
 def _load_yaml(path: Path) -> Any:
-    yaml = pytest.importorskip("yaml")
+    # PyYAML is required (dev group / python3-yaml): fail loudly instead of skipping.
+    import yaml
+
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
@@ -293,9 +299,53 @@ def test_expected_observations_matches_readme_faults() -> None:
 
 
 def test_no_forbidden_references() -> None:
-    this_file = Path(__file__).resolve()
     for path in sorted(FIXTURE_ROOT.rglob("*")):
-        if not path.is_file() or "__pycache__" in path.parts or path.resolve() == this_file:
+        if not path.is_file() or "__pycache__" in path.parts:
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
         assert "astreo" not in text.lower(), f"Forbidden reference found in {path}"
+
+
+def test_every_fault_has_reproduction_command_and_expected_observation() -> None:
+    obs = _load_yaml(FIXTURE_ROOT / "expected_observations.yaml")
+    faults = obs["faults"]
+    assert len(faults) == 7
+    ids = [fault["id"] for fault in faults]
+    assert len(set(ids)) == len(ids)
+
+    for fault in faults:
+        fid = fault["id"]
+        command = fault.get("reproduction_command")
+        assert isinstance(command, str) and command.strip(), f"{fid}: missing reproduction_command"
+        assert command.split()[0] == "ros2", f"{fid}: reproduction must be a ros2 command"
+        assert fault.get("summary"), f"{fid}: missing summary"
+        assert fault.get("subjects"), f"{fid}: missing subjects"
+        assert fault.get("trigger"), f"{fid}: missing trigger"
+        if fault.get("expect_no_warning") is True:
+            # Expected observation: nothing flagged; instances stay separate.
+            assert fault["expected_checks"] == [], f"{fid}: no-warning fault lists checks"
+            assert fault.get("expect_separate_runtime_instances") is True
+        else:
+            checks = fault.get("expected_checks")
+            assert isinstance(checks, list) and checks, f"{fid}: missing expected_checks"
+            assert all(re.fullmatch(r"[A-Z]+(_[A-Z]+)+", c) for c in checks)
+
+
+def test_same_fqn_in_two_domains_case() -> None:
+    obs = _load_yaml(FIXTURE_ROOT / "expected_observations.yaml")
+    case = next(f for f in obs["faults"] if f["id"] == "multi_domain_same_fqn")
+    assert case["subjects"]["fqn"] == "/camera_publisher"
+    assert case["subjects"]["domains"] == [11, 12]
+    assert case["expect_no_warning"] is True
+    assert case["expect_separate_runtime_instances"] is True
+    assert "enable_multi_domain:=true" in case["reproduction_command"]
+    manual = case["manual_commands"]
+    assert len(manual) == 2
+    assert any("ROS_DOMAIN_ID=11" in cmd for cmd in manual)
+    assert any("ROS_DOMAIN_ID=12" in cmd for cmd in manual)
+
+    launch = (SRC_ROOT / "mixed_robot_bringup" / "launch" / "faults_scenario.launch.py").read_text(
+        encoding="utf-8"
+    )
+    assert "enable_multi_domain" in launch
+    assert "ROS_DOMAIN_ID" in launch
