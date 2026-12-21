@@ -1,0 +1,1487 @@
+{
+  "$defs": {
+    "Association": {
+      "description": "Link between a RuntimeInstance and a SourceId / optional SourceVersionId (D68).",
+      "properties": {
+        "candidates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "runtime_id": {
+          "title": "Runtime Id",
+          "type": "string"
+        },
+        "source_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Id"
+        },
+        "source_version_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Version Id"
+        },
+        "status": {
+          "enum": [
+            "verified",
+            "inferred",
+            "manual",
+            "unresolved"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "runtime_id",
+        "status"
+      ],
+      "title": "Association",
+      "type": "object"
+    },
+    "Change": {
+      "description": "Recorded operation or source/build/runtime change entry.",
+      "properties": {
+        "actor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actor"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "op": {
+          "title": "Op",
+          "type": "string"
+        },
+        "operation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Operation Id"
+        },
+        "origin": {
+          "title": "Origin",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "repo_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repo Id"
+        },
+        "revision_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revision Id"
+        },
+        "source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "t": {
+          "title": "T",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "t",
+        "origin",
+        "op",
+        "status"
+      ],
+      "title": "Change",
+      "type": "object"
+    },
+    "DeclaredEndpoint": {
+      "description": "Statically declared endpoint extracted from source code or launch files.",
+      "properties": {
+        "adapter": {
+          "title": "Adapter",
+          "type": "string"
+        },
+        "confidence": {
+          "title": "Confidence",
+          "type": "string"
+        },
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "line": {
+          "title": "Line",
+          "type": "integer"
+        },
+        "name_expr": {
+          "title": "Name Expr",
+          "type": "string"
+        },
+        "resolved_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resolved Name"
+        },
+        "type_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Type Name"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name_expr",
+        "confidence",
+        "file",
+        "line",
+        "adapter"
+      ],
+      "title": "DeclaredEndpoint",
+      "type": "object"
+    },
+    "Dependency": {
+      "description": "Directed dependency edge separate from the dataflow graph.",
+      "properties": {
+        "confidence": {
+          "title": "Confidence",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "from_id": {
+          "title": "From Id",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "relation": {
+          "title": "Relation",
+          "type": "string"
+        },
+        "to_id": {
+          "title": "To Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "from_id",
+        "to_id",
+        "relation",
+        "confidence"
+      ],
+      "title": "Dependency",
+      "type": "object"
+    },
+    "DomainContext": {
+      "description": "Collector's ROS distro, domain, RMW, overlay, and target scope.",
+      "properties": {
+        "collector_id": {
+          "title": "Collector Id",
+          "type": "string"
+        },
+        "distro": {
+          "title": "Distro",
+          "type": "string"
+        },
+        "domain_id": {
+          "title": "Domain Id",
+          "type": "integer"
+        },
+        "environment_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Environment Id"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "overlay_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Overlay Hash"
+        },
+        "rmw": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rmw"
+        },
+        "target_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Id"
+        }
+      },
+      "required": [
+        "id",
+        "domain_id",
+        "distro",
+        "collector_id"
+      ],
+      "title": "DomainContext",
+      "type": "object"
+    },
+    "Endpoint": {
+      "description": "Observed runtime publisher, subscriber, service, or action endpoint.",
+      "properties": {
+        "candidate_runtime_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Candidate Runtime Ids",
+          "type": "array"
+        },
+        "context_id": {
+          "title": "Context Id",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "gid": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gid"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "interface_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interface Id"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "qos": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qos"
+        },
+        "runtime_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runtime Id"
+        },
+        "topic_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Topic Id"
+        }
+      },
+      "required": [
+        "id",
+        "context_id",
+        "kind"
+      ],
+      "title": "Endpoint",
+      "type": "object"
+    },
+    "Evidence": {
+      "description": "Supporting evidence attached to runtime observations, associations, or issues.",
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line"
+        },
+        "observed_at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observed At"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Origin"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        }
+      },
+      "required": [
+        "kind",
+        "detail"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "ExecutionEnvironment": {
+      "description": "Native, container, remote, or recorded execution context.",
+      "properties": {
+        "capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "distro": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Distro"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "identity_hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Identity Hint"
+        },
+        "kind": {
+          "enum": [
+            "native",
+            "container",
+            "remote",
+            "recorded"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "overlay_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Overlay Hash"
+        },
+        "path_policy_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Policy Id"
+        },
+        "rmw": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rmw"
+        },
+        "target_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Id"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "title": "ExecutionEnvironment",
+      "type": "object"
+    },
+    "InterfaceVariant": {
+      "description": "ROS interface definition and resolution status.",
+      "properties": {
+        "declared_name": {
+          "title": "Declared Name",
+          "type": "string"
+        },
+        "definition_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Definition Ref"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "resolution": {
+          "enum": [
+            "resolved",
+            "definition_only",
+            "unresolved",
+            "conflicting"
+          ],
+          "title": "Resolution",
+          "type": "string"
+        },
+        "type_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Type Hash"
+        }
+      },
+      "required": [
+        "id",
+        "declared_name",
+        "resolution"
+      ],
+      "title": "InterfaceVariant",
+      "type": "object"
+    },
+    "Issue": {
+      "description": "Diagnostic health-check finding scoped to affected entity IDs.",
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "error",
+            "warning",
+            "info"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "subjects": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Subjects",
+          "type": "array"
+        },
+        "suggested_fix": {
+          "title": "Suggested Fix",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "severity",
+        "subjects",
+        "title",
+        "detail",
+        "suggested_fix"
+      ],
+      "title": "Issue",
+      "type": "object"
+    },
+    "Repository": {
+      "description": "Repository associated with a workspace.",
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit"
+        },
+        "dirty": {
+          "default": false,
+          "title": "Dirty",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "root": {
+          "title": "Root",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "root"
+      ],
+      "title": "Repository",
+      "type": "object"
+    },
+    "Revision": {
+      "description": "Repository commit and working-tree snapshot identity.",
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Branch"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit"
+        },
+        "dirty": {
+          "default": false,
+          "title": "Dirty",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "repo_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Repo Id"
+        },
+        "working_tree_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Working Tree Hash"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "Revision",
+      "type": "object"
+    },
+    "RuntimeInstance": {
+      "description": "Observed lifecycle instance within a scoped DomainContext.",
+      "properties": {
+        "agent_instance_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Agent Instance Id"
+        },
+        "container_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Container Id"
+        },
+        "context_id": {
+          "title": "Context Id",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "first_seen": {
+          "title": "First Seen",
+          "type": "number"
+        },
+        "fqn": {
+          "title": "Fqn",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "last_seen": {
+          "title": "Last Seen",
+          "type": "number"
+        },
+        "managed_state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Managed State"
+        },
+        "pid": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pid"
+        },
+        "presence": {
+          "title": "Presence",
+          "type": "string"
+        },
+        "provenance_revision_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provenance Revision Id"
+        },
+        "target_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Id"
+        }
+      },
+      "required": [
+        "id",
+        "context_id",
+        "fqn",
+        "presence",
+        "first_seen",
+        "last_seen"
+      ],
+      "title": "RuntimeInstance",
+      "type": "object"
+    },
+    "SourceImplementation": {
+      "description": "Versioned source implementation record indexed by SourceVersionId (D68).",
+      "properties": {
+        "build_status": {
+          "default": "unknown",
+          "title": "Build Status",
+          "type": "string"
+        },
+        "code_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Code Hash"
+        },
+        "component_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Component Class"
+        },
+        "declared": {
+          "items": {
+            "$ref": "#/$defs/DeclaredEndpoint"
+          },
+          "title": "Declared",
+          "type": "array"
+        },
+        "executable": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Executable"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "language": {
+          "default": "unknown",
+          "title": "Language",
+          "type": "string"
+        },
+        "package": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Package"
+        },
+        "revision_id": {
+          "title": "Revision Id",
+          "type": "string"
+        },
+        "semantic_summary_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Semantic Summary Ref"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "structural_summary": {
+          "default": "",
+          "title": "Structural Summary",
+          "type": "string"
+        },
+        "version_state": {
+          "default": "unknown",
+          "title": "Version State",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source_id",
+        "workspace_id",
+        "revision_id"
+      ],
+      "title": "SourceImplementation",
+      "type": "object"
+    },
+    "Target": {
+      "description": "Execution target with independent connection kind and environment class (D69).",
+      "properties": {
+        "agent_compatibility": {
+          "default": "unknown",
+          "title": "Agent Compatibility",
+          "type": "string"
+        },
+        "capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "environment": {
+          "default": "unknown",
+          "enum": [
+            "unknown",
+            "development",
+            "simulation",
+            "hardware",
+            "recorded"
+          ],
+          "title": "Environment",
+          "type": "string"
+        },
+        "environment_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Environment Id"
+        },
+        "host_hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Host Hint"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "unknown",
+            "local",
+            "remote",
+            "recorded"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "policy_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Policy Id"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "kind"
+      ],
+      "title": "Target",
+      "type": "object"
+    },
+    "Topic": {
+      "description": "Scoped topic preserving every observed interface variant (no silent normalization).",
+      "properties": {
+        "bytes_per_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bytes Per S"
+        },
+        "context_id": {
+          "title": "Context Id",
+          "type": "string"
+        },
+        "endpoint_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Endpoint Ids",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "interface_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Interface Ids",
+          "type": "array"
+        },
+        "last_sample_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Sample Ref"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "rate_hz": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rate Hz"
+        },
+        "rate_state": {
+          "default": "unmeasured",
+          "title": "Rate State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "context_id",
+        "name"
+      ],
+      "title": "Topic",
+      "type": "object"
+    },
+    "Workspace": {
+      "description": "Portable project identity paired with optional local checkout metadata (D67).",
+      "properties": {
+        "checkout_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checkout Id"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "policy_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Policy Id"
+        },
+        "repositories": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Repositories",
+          "type": "array"
+        },
+        "root": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Root"
+        },
+        "source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "trust_state": {
+          "default": "untrusted",
+          "enum": [
+            "untrusted",
+            "trusted",
+            "trusted_with_integrations"
+          ],
+          "title": "Trust State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "Workspace",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Canonical KINEVIUM graph and workspace model (\u00a76.4).\n\n``sources`` is keyed by ``SourceVersionId`` so multiple revisions of the same\nstable ``source_id`` coexist without overwriting each other (D68).",
+  "properties": {
+    "associations": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Association"
+      },
+      "title": "Associations",
+      "type": "object"
+    },
+    "changes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Change"
+      },
+      "title": "Changes",
+      "type": "object"
+    },
+    "contexts": {
+      "additionalProperties": {
+        "$ref": "#/$defs/DomainContext"
+      },
+      "title": "Contexts",
+      "type": "object"
+    },
+    "dependencies": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Dependency"
+      },
+      "title": "Dependencies",
+      "type": "object"
+    },
+    "endpoints": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Endpoint"
+      },
+      "title": "Endpoints",
+      "type": "object"
+    },
+    "environments": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ExecutionEnvironment"
+      },
+      "title": "Environments",
+      "type": "object"
+    },
+    "interfaces": {
+      "additionalProperties": {
+        "$ref": "#/$defs/InterfaceVariant"
+      },
+      "title": "Interfaces",
+      "type": "object"
+    },
+    "issues": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Issue"
+      },
+      "title": "Issues",
+      "type": "object"
+    },
+    "repositories": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Repository"
+      },
+      "title": "Repositories",
+      "type": "object"
+    },
+    "revisions": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Revision"
+      },
+      "title": "Revisions",
+      "type": "object"
+    },
+    "runtime": {
+      "additionalProperties": {
+        "$ref": "#/$defs/RuntimeInstance"
+      },
+      "title": "Runtime",
+      "type": "object"
+    },
+    "schema_version": {
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "sequence": {
+      "default": 0,
+      "title": "Sequence",
+      "type": "integer"
+    },
+    "sources": {
+      "additionalProperties": {
+        "$ref": "#/$defs/SourceImplementation"
+      },
+      "title": "Sources",
+      "type": "object"
+    },
+    "t": {
+      "title": "T",
+      "type": "number"
+    },
+    "targets": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Target"
+      },
+      "title": "Targets",
+      "type": "object"
+    },
+    "topics": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Topic"
+      },
+      "title": "Topics",
+      "type": "object"
+    },
+    "workspaces": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Workspace"
+      },
+      "title": "Workspaces",
+      "type": "object"
+    }
+  },
+  "required": [
+    "t"
+  ],
+  "title": "SystemModel",
+  "type": "object",
+  "x-model-schema-version": 1
+}
