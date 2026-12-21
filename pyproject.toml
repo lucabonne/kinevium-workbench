@@ -13,6 +13,11 @@ dev = [
   "pytest>=8",
   "pydantic>=2.9",
 ]
+# Optional pure-Python CDR decoding compatibility group (design D32).
+# rosbags 0.11.11 is Apache-2.0; transitive deps are permissive (see security workflow licence scan).
+compat = [
+  "rosbags>=0.9.23",
+]
 
 [tool.uv]
 package = false

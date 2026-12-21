@@ -25,3 +25,5 @@ Areas we especially want reports on:
 ## How security is reviewed
 
 Security work follows the threat model in [docs/security/threat-model.md](docs/security/threat-model.md). Review means a **documented self-review** by the maintainers, **automated scanning** in CI, and a **public call for review** before 1.0. We do not describe KINEVIUM as "audited" unless an external review has actually taken place.
+
+Findings from scanning and reviews are recorded, with severity, owner and remediation or residual-risk decision, in the [security findings register](docs/security/findings.md).
