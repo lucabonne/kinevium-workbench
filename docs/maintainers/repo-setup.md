@@ -1,50 +1,51 @@
 # Repository setup (maintainers)
 
-One-time steps to publish this skeleton as `kinevium-workbench`. Replace `<owner>` with Luca's GitHub username.
+The repository `lucabonne/kinevium-workbench` already exists and is public. This page records the baseline configuration and the open **P0-04** checklist (design v0.13 §19.1: "Record MIT authorship, locked builds, DCO, PR checks and phase milestones. Verify the rules with a throwaway PR in a test repository."; scenario E01; workflow in §15.5).
 
-## 0. Before the first public commit: name check
+Items marked **Owner action** need the repository owner (Luca Bonetti, `lucabonne`) because they require repository-admin or account-level rights.
 
-Search **TMview** (https://www.tmdn.org/tmview/) for `KINEVIUM` and close spellings (KINEVIA, KINEVIO, KINEVIUM ROBOTICS) in **Nice classes 9 and 42**, territories **EU and Italy**. Record the date and result in `docs/design.md` §18.1.
+## P0-04 checklist
 
-## 1. Create the repository and push the skeleton
+| Item | Status | Who |
+|---|---|---|
+| MIT licence and authorship recorded (`LICENSE`, README, `mkdocs.yml`) | Done | Maintainers |
+| Locked builds (`uv.lock`, `app/pnpm-lock.yaml`; `uv sync --locked`, `pnpm install --frozen-lockfile`) | Done | Maintainers |
+| Collaborator `DottorBooom` with write access | Check in Settings → Collaborators | **Owner action** |
+| Squash-only merges, PR title as commit message (section 3) | Check in repository settings | **Owner action** |
+| Install the DCO GitHub App (https://github.com/apps/dco/installations/new) | Pending | **Owner action** |
+| Apply `.github/rulesets/main.json` (section 4), after the DCO App is installed and the required checks exist on `main` | Pending | **Owner action** |
+| PR checks: `ci-ok`, `DCO`, `Validate PR title` | Workflows in repository; required once the ruleset is applied | Maintainers |
+| Create the `KINEVIUM` Projects v2 board | Pending | **Owner action** |
+| Phase milestones `Phase 0` to `Phase 8`, labels and Phase 0 issues (`scripts/create_issues.sh`) | Check that they exist | Maintainers (milestones need write access) |
+| Verify the rules with a **throwaway PR in a test repository** (unsigned commit is blocked, bad title is blocked, failing check blocks merge, force-push and deletion are refused) | Pending | **Owner action** (needs a separate test repository) |
+| Name check (§18.1) | Pending; see the [name check record](name-check.md). The repository is already public, so this is the immediate priority | Maintainers |
 
-```bash
-cd kinevium-workbench
-git init -b main
-git add .
-git commit -s -m "chore: initial repository skeleton"
-gh repo create kinevium-workbench --public --source . --push \
-  --description "KINEVIUM — Open-source robotics workspace for ROS 2."
-```
+## 1. Name check
 
-Then fill in the placeholders:
-
-```bash
-grep -rl "<owner>" . --exclude-dir=.git | xargs sed -i "s/<owner>/YOUR_USERNAME/g"
-```
+Complete the [name check record](name-check.md): TMview, `KINEVIUM` and close spellings (KINEVIA, KINEVIO, KINEVIUM ROBOTICS), **Nice classes 9 and 42**, territories **EU and Italy**.
 
 ## 2. Collaborator
 
 ```bash
-gh api -X PUT repos/<owner>/kinevium-workbench/collaborators/DottorBooom -f permission=push
+gh api -X PUT repos/lucabonne/kinevium-workbench/collaborators/DottorBooom -f permission=push
 ```
 
 ## 3. Merge settings: squash only, PR title as commit message
 
 ```bash
-gh repo edit <owner>/kinevium-workbench \
+gh repo edit lucabonne/kinevium-workbench \
   --enable-squash-merge --enable-merge-commit=false --enable-rebase-merge=false \
   --delete-branch-on-merge
-gh api -X PATCH repos/<owner>/kinevium-workbench \
+gh api -X PATCH repos/lucabonne/kinevium-workbench \
   -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY
 ```
 
 ## 4. Protect `main` with a ruleset
 
-Install the **DCO** GitHub App first (https://github.com/apps/dco) so its check exists. Then:
+Install the **DCO** GitHub App first (https://github.com/apps/dco/installations/new) so its check exists. Then:
 
 ```bash
-gh api -X POST repos/<owner>/kinevium-workbench/rulesets --input .github/rulesets/main.json
+gh api -X POST repos/lucabonne/kinevium-workbench/rulesets --input .github/rulesets/main.json
 ```
 
 The ruleset requires a PR, the `ci-ok`, `DCO` and `Validate PR title` checks, squash merge only, and blocks force-push and deletion. No review is required (self-merge is allowed).
@@ -64,10 +65,10 @@ If the API rejects a field, create it in **Settings → Rules → Rulesets** wit
 
 ```bash
 gh auth refresh -s project      # needed once for Projects
-./scripts/create_issues.sh <owner>/kinevium-workbench
+./scripts/create_issues.sh lucabonne/kinevium-workbench
 ```
 
-The script creates the labels, milestones `Phase 0` … `Phase 8`, the Phase 0 issues and a Projects board named **KINEVIUM**.
+The script creates the labels, milestones `Phase 0` … `Phase 8`, the Phase 0 issues and a Projects board named **KINEVIUM**. Creating the board is an owner action; if the script cannot create it, create it in the GitHub UI.
 
 ## 7. GitHub Pages (docs)
 
@@ -75,4 +76,4 @@ The script creates the labels, milestones `Phase 0` … `Phase 8`, the Phase 0 i
 
 ## 8. Lockfiles
 
-The skeleton already includes `app/pnpm-lock.yaml` and `uv.lock`, so CI installs from them from the first run. Several dependencies have newer major versions available (e.g. Vite); let Dependabot propose those upgrades as separate PRs rather than mixing them into feature work.
+`app/pnpm-lock.yaml` and `uv.lock` are committed, and CI installs from them (`uv sync --locked`, `pnpm install --frozen-lockfile`). Several dependencies have newer major versions available (e.g. Vite); let Dependabot propose those upgrades as separate PRs rather than mixing them into feature work.
