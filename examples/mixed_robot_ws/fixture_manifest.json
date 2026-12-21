@@ -1,0 +1,637 @@
+{
+  "expected_graph": {
+    "nodes": [
+      {
+        "container": null,
+        "executable": "camera_publisher",
+        "fqn": "/camera_publisher",
+        "kind": "plain",
+        "language": "python",
+        "launch_source": "perception.launch.xml",
+        "package": "mixed_robot_py",
+        "plugin": null,
+        "publishers": [
+          {
+            "qos_reliability": "reliable",
+            "topic": "/camera/frame",
+            "type": "mixed_robot_interfaces/msg/SensorFrame"
+          }
+        ],
+        "services": [],
+        "subscribers": []
+      },
+      {
+        "container": null,
+        "executable": "driver_node",
+        "fqn": "/driver_node",
+        "kind": "plain",
+        "language": "cpp",
+        "launch_source": "control.launch.yaml",
+        "package": "mixed_robot_cpp",
+        "plugin": null,
+        "publishers": [
+          {
+            "qos_reliability": "reliable",
+            "topic": "/diagnostics_bus",
+            "type": "std_msgs/msg/String"
+          }
+        ],
+        "services": [
+          {
+            "name": "/driver/set_mode",
+            "type": "mixed_robot_interfaces/srv/SetMode"
+          }
+        ],
+        "subscribers": [
+          {
+            "qos_reliability": "reliable",
+            "topic": "/detections",
+            "type": "mixed_robot_interfaces/msg/DetectionArray"
+          }
+        ]
+      },
+      {
+        "container": "/perception_container",
+        "executable": null,
+        "fqn": "/filter_component",
+        "kind": "component",
+        "language": "cpp",
+        "launch_source": "faults_scenario.launch.py",
+        "package": "mixed_robot_cpp",
+        "plugin": "mixed_robot_cpp::FilterComponent",
+        "publishers": [
+          {
+            "qos_reliability": "reliable",
+            "topic": "/detections/filtered",
+            "type": "mixed_robot_interfaces/msg/DetectionArray"
+          }
+        ],
+        "services": [],
+        "subscribers": [
+          {
+            "qos_reliability": "reliable",
+            "topic": "/detections",
+            "type": "mixed_robot_interfaces/msg/DetectionArray"
+          }
+        ]
+      },
+      {
+        "container": null,
+        "executable": "motor_lifecycle_node",
+        "fqn": "/motor_lifecycle_node",
+        "kind": "lifecycle",
+        "language": "cpp",
+        "launch_source": "control.launch.yaml",
+        "package": "mixed_robot_cpp",
+        "plugin": null,
+        "publishers": [
+          {
+            "managed": true,
+            "qos_reliability": "reliable",
+            "topic": "/motor/cmd_status",
+            "type": "std_msgs/msg/String"
+          }
+        ],
+        "services": [],
+        "subscribers": []
+      },
+      {
+        "container": null,
+        "executable": "object_detector",
+        "fqn": "/object_detector",
+        "kind": "plain",
+        "language": "python",
+        "launch_source": "perception.launch.xml",
+        "package": "mixed_robot_py",
+        "plugin": null,
+        "publishers": [
+          {
+            "qos_reliability": "reliable",
+            "topic": "/detections",
+            "type": "mixed_robot_interfaces/msg/DetectionArray"
+          }
+        ],
+        "services": [],
+        "subscribers": [
+          {
+            "qos_reliability": "reliable",
+            "topic": "/camera/frame",
+            "type": "mixed_robot_interfaces/msg/SensorFrame"
+          }
+        ]
+      },
+      {
+        "container": null,
+        "executable": "component_container",
+        "fqn": "/perception_container",
+        "kind": "component_container",
+        "language": "cpp",
+        "launch_source": "faults_scenario.launch.py",
+        "package": "rclcpp_components",
+        "plugin": null,
+        "publishers": [],
+        "services": [],
+        "subscribers": []
+      }
+    ],
+    "services": [
+      {
+        "name": "/driver/set_mode",
+        "server_node": "/driver_node",
+        "type": "mixed_robot_interfaces/srv/SetMode"
+      }
+    ],
+    "topics": [
+      {
+        "name": "/camera/frame",
+        "normal_qos_reliability": "reliable",
+        "type": "mixed_robot_interfaces/msg/SensorFrame"
+      },
+      {
+        "name": "/detections",
+        "normal_qos_reliability": "reliable",
+        "type": "mixed_robot_interfaces/msg/DetectionArray"
+      },
+      {
+        "name": "/detections/filtered",
+        "normal_qos_reliability": "reliable",
+        "type": "mixed_robot_interfaces/msg/DetectionArray"
+      },
+      {
+        "name": "/diagnostics_bus",
+        "normal_qos_reliability": "reliable",
+        "type": "std_msgs/msg/String"
+      },
+      {
+        "name": "/motor/cmd_status",
+        "normal_qos_reliability": "reliable",
+        "type": "std_msgs/msg/String"
+      }
+    ]
+  },
+  "expected_observations_sha256": "22717a57f54e41c1e44ad33c9b996f7994169c4d2e4be2f03f8aa61024412f4c",
+  "faults": [
+    {
+      "expect_no_warning": false,
+      "expect_separate_runtime_instances": false,
+      "expected_checks": [
+        "DECLARED_NOT_LIVE"
+      ],
+      "id": "declared_not_live",
+      "reproduction_command": "ros2 launch mixed_robot_bringup robot.launch.py enable_faults:=true",
+      "scenario_id": "ebe9bb5a339c",
+      "subjects": {
+        "declared_topic": "/detections",
+        "node": "/object_detector",
+        "remapped_topic": "/detections_remapped_away"
+      },
+      "summary": "Declared /detections publisher remapped away at launch",
+      "trigger": {
+        "arg": "enable_faults:=true",
+        "launch_file": "perception.launch.xml"
+      }
+    },
+    {
+      "expect_no_warning": false,
+      "expect_separate_runtime_instances": false,
+      "expected_checks": [
+        "DUPLICATE_NODE_NAME"
+      ],
+      "id": "duplicate_node_name",
+      "reproduction_command": "ros2 launch mixed_robot_bringup robot.launch.py enable_faults:=true",
+      "scenario_id": "f557fa4c66f6",
+      "subjects": {
+        "fqn": "/driver_node",
+        "instances": [
+          {
+            "executable": "driver_node",
+            "package": "mixed_robot_cpp"
+          },
+          {
+            "executable": "fault_injector",
+            "package": "mixed_robot_py"
+          }
+        ]
+      },
+      "summary": "Two nodes with the same FQN (/driver_node) in one ROS domain",
+      "trigger": {
+        "arg": "enable_faults:=true",
+        "launch_file": "control.launch.yaml",
+        "params": {
+          "fault_mode": "duplicate_name"
+        }
+      }
+    },
+    {
+      "expect_no_warning": true,
+      "expect_separate_runtime_instances": true,
+      "expected_checks": [],
+      "id": "multi_domain_same_fqn",
+      "reproduction_command": "ros2 launch mixed_robot_bringup faults_scenario.launch.py include_faults:=false enable_multi_domain:=true",
+      "scenario_id": "d6e00695b158",
+      "subjects": {
+        "domains": [
+          11,
+          12
+        ],
+        "fqn": "/camera_publisher"
+      },
+      "summary": "Same FQN (/camera_publisher) in two ROS domains kept separate with no warning",
+      "trigger": {
+        "args": "include_faults:=false enable_multi_domain:=true",
+        "launch_file": "faults_scenario.launch.py"
+      }
+    },
+    {
+      "expect_no_warning": false,
+      "expect_separate_runtime_instances": false,
+      "expected_checks": [
+        "MISSING_NODE",
+        "NODE_CRASHED"
+      ],
+      "id": "node_exit_after_30s",
+      "reproduction_command": "ros2 launch mixed_robot_bringup robot.launch.py enable_faults:=true exit_after_s:=30.0",
+      "scenario_id": "5cad7853ba6b",
+      "subjects": {
+        "exit_after_s": 30.0,
+        "exit_code": 1,
+        "node": "/transient_node"
+      },
+      "summary": "Node exits with non-zero status after 30 s",
+      "trigger": {
+        "arg": "enable_faults:=true",
+        "launch_file": "control.launch.yaml",
+        "node": "/transient_node",
+        "params": {
+          "exit_after_s": 30.0,
+          "fault_mode": "exit_after"
+        }
+      }
+    },
+    {
+      "expect_no_warning": false,
+      "expect_separate_runtime_instances": false,
+      "expected_checks": [
+        "QOS_INCOMPATIBLE"
+      ],
+      "id": "qos_incompatible",
+      "reproduction_command": "ros2 launch mixed_robot_bringup robot.launch.py enable_faults:=true",
+      "scenario_id": "bd994afe530a",
+      "subjects": {
+        "offered_reliability": "best_effort",
+        "publisher_node": "/camera_publisher",
+        "requested_reliability": "reliable",
+        "subscriber_node": "/object_detector",
+        "topic": "/camera/frame"
+      },
+      "summary": "Publisher BEST_EFFORT, subscriber RELIABLE on /camera/frame",
+      "trigger": {
+        "arg": "enable_faults:=true",
+        "launch_file": "perception.launch.xml"
+      }
+    },
+    {
+      "expect_no_warning": false,
+      "expect_separate_runtime_instances": false,
+      "expected_checks": [
+        "TF_ORPHAN"
+      ],
+      "id": "tf_orphan",
+      "reproduction_command": "ros2 launch mixed_robot_bringup robot.launch.py enable_faults:=true",
+      "scenario_id": "9f605716051c",
+      "subjects": {
+        "child_frame": "orphan_lidar_link",
+        "parent_frame": "orphan_root"
+      },
+      "summary": "Static transform to an orphan frame disconnected from base_link",
+      "trigger": {
+        "arg": "enable_faults:=true",
+        "launch_file": "control.launch.yaml",
+        "node": "/orphan_static_tf"
+      }
+    },
+    {
+      "expect_no_warning": false,
+      "expect_separate_runtime_instances": false,
+      "expected_checks": [
+        "TYPE_MISMATCH"
+      ],
+      "id": "type_mismatch",
+      "reproduction_command": "ros2 launch mixed_robot_bringup robot.launch.py enable_faults:=true",
+      "scenario_id": "3bc77d6bc08a",
+      "subjects": {
+        "publishers": [
+          {
+            "node": "/driver_node",
+            "type": "std_msgs/msg/String"
+          },
+          {
+            "node": "/fault_type_mismatch",
+            "type": "std_msgs/msg/Int32"
+          }
+        ],
+        "topic": "/diagnostics_bus"
+      },
+      "summary": "Two publishers with different message types on /diagnostics_bus",
+      "trigger": {
+        "arg": "enable_faults:=true",
+        "launch_file": "control.launch.yaml",
+        "node": "/fault_type_mismatch",
+        "params": {
+          "diagnostics_topic": "/diagnostics_bus",
+          "fault_mode": "type_mismatch"
+        }
+      }
+    }
+  ],
+  "fixture_name": "mixed_robot_ws",
+  "interfaces": [
+    {
+      "path": "src/mixed_robot_interfaces/action/NavigateTrack.action",
+      "sha256": "b2aad1ca5666e5cf53a4071ca90471a5d9963d6b061b8bc550a2277b28942846"
+    },
+    {
+      "path": "src/mixed_robot_interfaces/msg/Detection.msg",
+      "sha256": "41dea42d49fb5b97107ee116fa00ba3bc6dfafe35e4bc9e85838eea23efbae0a"
+    },
+    {
+      "path": "src/mixed_robot_interfaces/msg/DetectionArray.msg",
+      "sha256": "b93e3969fc5246104fad177d54a5cda4dab8a7f4150538e9d7df09bad2ec5de9"
+    },
+    {
+      "path": "src/mixed_robot_interfaces/msg/SensorFrame.msg",
+      "sha256": "d99c515346451acf24f209795547475750cb04bf2d0f8d7fdda6715f3f2fcecc"
+    },
+    {
+      "path": "src/mixed_robot_interfaces/srv/SetMode.srv",
+      "sha256": "3ca159041c3fd5bcd7d8b511a4de67cec530c90d8d2f0024e4c22ba60b468467"
+    }
+  ],
+  "launch": {
+    "entry_points": [
+      "src/mixed_robot_bringup/launch/faults_scenario.launch.py"
+    ],
+    "files": [
+      {
+        "cross_format_includes": [],
+        "format": "yaml",
+        "includes": [],
+        "path": "src/mixed_robot_bringup/launch/control.launch.yaml",
+        "ros_domain_ids": [],
+        "sha256": "a8ebf503a04710fbb9502ed2b2ecad26e456c7f76da1c9fc73137328b7a4dc2a"
+      },
+      {
+        "cross_format_includes": [],
+        "format": "python",
+        "includes": [
+          "src/mixed_robot_bringup/launch/robot.launch.py"
+        ],
+        "path": "src/mixed_robot_bringup/launch/faults_scenario.launch.py",
+        "ros_domain_ids": [
+          11,
+          12
+        ],
+        "sha256": "dedf03f61726bf9453fa48b45d1bad32b00d4cc46468be10278827f635588d1d"
+      },
+      {
+        "cross_format_includes": [],
+        "format": "xml",
+        "includes": [],
+        "path": "src/mixed_robot_bringup/launch/perception.launch.xml",
+        "ros_domain_ids": [],
+        "sha256": "c52c8a5decdb992091e9cd45de6f928ad41acf0ff14f040b9d685dc4edbe7af8"
+      },
+      {
+        "cross_format_includes": [
+          "src/mixed_robot_bringup/launch/control.launch.yaml",
+          "src/mixed_robot_bringup/launch/perception.launch.xml"
+        ],
+        "format": "python",
+        "includes": [
+          "src/mixed_robot_bringup/launch/control.launch.yaml",
+          "src/mixed_robot_bringup/launch/perception.launch.xml"
+        ],
+        "path": "src/mixed_robot_bringup/launch/robot.launch.py",
+        "ros_domain_ids": [],
+        "sha256": "54135081b8894452303b42c093c41cd65916a43d97441401a3b7a240524da651"
+      }
+    ],
+    "include_tree": {
+      "roots": [
+        {
+          "format": "python",
+          "includes": [
+            {
+              "format": "python",
+              "includes": [
+                {
+                  "format": "yaml",
+                  "includes": [],
+                  "path": "src/mixed_robot_bringup/launch/control.launch.yaml"
+                },
+                {
+                  "format": "xml",
+                  "includes": [],
+                  "path": "src/mixed_robot_bringup/launch/perception.launch.xml"
+                }
+              ],
+              "path": "src/mixed_robot_bringup/launch/robot.launch.py"
+            }
+          ],
+          "path": "src/mixed_robot_bringup/launch/faults_scenario.launch.py"
+        }
+      ]
+    }
+  },
+  "manifest_id": "8108e670411c012b",
+  "packages": [
+    {
+      "build_type": "ament_cmake",
+      "dependencies": [
+        "ament_cmake",
+        "launch",
+        "launch_ros",
+        "launch_xml",
+        "launch_yaml",
+        "mixed_robot_cpp",
+        "mixed_robot_py",
+        "rclcpp_components",
+        "tf2_ros"
+      ],
+      "license": "MIT",
+      "name": "mixed_robot_bringup",
+      "package_xml_sha256": "6bfccef01fad0bf0131030b57f7618445ff659c8e47ab76e993137f664aa7ef9",
+      "path": "src/mixed_robot_bringup",
+      "version": "0.1.0"
+    },
+    {
+      "build_type": "ament_cmake",
+      "dependencies": [
+        "ament_cmake",
+        "mixed_robot_interfaces",
+        "rclcpp",
+        "rclcpp_components",
+        "rclcpp_lifecycle",
+        "std_msgs"
+      ],
+      "license": "MIT",
+      "name": "mixed_robot_cpp",
+      "package_xml_sha256": "b867aa769b5cbb6bfbfbf2c5b074941bf462b8b846d390bfad1da9b5d8fd4b0b",
+      "path": "src/mixed_robot_cpp",
+      "version": "0.1.0"
+    },
+    {
+      "build_type": "ament_cmake",
+      "dependencies": [
+        "action_msgs",
+        "ament_cmake",
+        "rosidl_default_generators",
+        "rosidl_default_runtime",
+        "std_msgs"
+      ],
+      "license": "MIT",
+      "name": "mixed_robot_interfaces",
+      "package_xml_sha256": "a18356dab2510bf2bd0889c0896a4f89648327d4c693158777da10f08ca6f7aa",
+      "path": "src/mixed_robot_interfaces",
+      "version": "0.1.0"
+    },
+    {
+      "build_type": "ament_python",
+      "dependencies": [
+        "mixed_robot_interfaces",
+        "rclpy",
+        "std_msgs",
+        "tf2_ros"
+      ],
+      "license": "MIT",
+      "name": "mixed_robot_py",
+      "package_xml_sha256": "3ec3d0809ad818866b6e193e3554a9b171597c2218f981a5a4d3f25b2ce74485",
+      "path": "src/mixed_robot_py",
+      "version": "0.1.0"
+    }
+  ],
+  "schema_version": 1,
+  "seed": 20261221,
+  "sources": [
+    {
+      "path": "src/mixed_robot_bringup/CMakeLists.txt",
+      "sha256": "551615ee15ede15d170eae4d71ed64a92af6b78fb19b8405a09179f826b3bc81"
+    },
+    {
+      "path": "src/mixed_robot_bringup/config/robot_params.yaml",
+      "sha256": "c06157c197a7270fa6ce069b86815762b709a1cb8244fa71d1cdbfab23ebdc71"
+    },
+    {
+      "path": "src/mixed_robot_bringup/launch/control.launch.yaml",
+      "sha256": "a8ebf503a04710fbb9502ed2b2ecad26e456c7f76da1c9fc73137328b7a4dc2a"
+    },
+    {
+      "path": "src/mixed_robot_bringup/launch/faults_scenario.launch.py",
+      "sha256": "dedf03f61726bf9453fa48b45d1bad32b00d4cc46468be10278827f635588d1d"
+    },
+    {
+      "path": "src/mixed_robot_bringup/launch/perception.launch.xml",
+      "sha256": "c52c8a5decdb992091e9cd45de6f928ad41acf0ff14f040b9d685dc4edbe7af8"
+    },
+    {
+      "path": "src/mixed_robot_bringup/launch/robot.launch.py",
+      "sha256": "54135081b8894452303b42c093c41cd65916a43d97441401a3b7a240524da651"
+    },
+    {
+      "path": "src/mixed_robot_bringup/package.xml",
+      "sha256": "6bfccef01fad0bf0131030b57f7618445ff659c8e47ab76e993137f664aa7ef9"
+    },
+    {
+      "path": "src/mixed_robot_cpp/CMakeLists.txt",
+      "sha256": "21cb797453d64205e37c2dc298058ae174b3cc358ca9c9df9541960c40b07651"
+    },
+    {
+      "path": "src/mixed_robot_cpp/include/mixed_robot_cpp/filter_component.hpp",
+      "sha256": "ab345cb14d831cfe2ef5f8e1587c990acbd3f1ab20152ef5e51fe51357955710"
+    },
+    {
+      "path": "src/mixed_robot_cpp/package.xml",
+      "sha256": "b867aa769b5cbb6bfbfbf2c5b074941bf462b8b846d390bfad1da9b5d8fd4b0b"
+    },
+    {
+      "path": "src/mixed_robot_cpp/src/driver_node.cpp",
+      "sha256": "463048b67fdf32e332d457a44eb5527ccf411d47de81b581687aad22a1fd258a"
+    },
+    {
+      "path": "src/mixed_robot_cpp/src/filter_component.cpp",
+      "sha256": "ae7062393b3213ec6df258254ce13e174a650605620e1adf466da464bda1eb79"
+    },
+    {
+      "path": "src/mixed_robot_cpp/src/motor_lifecycle_node.cpp",
+      "sha256": "7794368dcb013f7f53250ca8a200c305f0402a23c7a4bdf1232b8d081978893e"
+    },
+    {
+      "path": "src/mixed_robot_interfaces/CMakeLists.txt",
+      "sha256": "7db49d85088f1e4eae6fd0613aaf60c25d7746f6f078f95f5318c09206106031"
+    },
+    {
+      "path": "src/mixed_robot_interfaces/action/NavigateTrack.action",
+      "sha256": "b2aad1ca5666e5cf53a4071ca90471a5d9963d6b061b8bc550a2277b28942846"
+    },
+    {
+      "path": "src/mixed_robot_interfaces/msg/Detection.msg",
+      "sha256": "41dea42d49fb5b97107ee116fa00ba3bc6dfafe35e4bc9e85838eea23efbae0a"
+    },
+    {
+      "path": "src/mixed_robot_interfaces/msg/DetectionArray.msg",
+      "sha256": "b93e3969fc5246104fad177d54a5cda4dab8a7f4150538e9d7df09bad2ec5de9"
+    },
+    {
+      "path": "src/mixed_robot_interfaces/msg/SensorFrame.msg",
+      "sha256": "d99c515346451acf24f209795547475750cb04bf2d0f8d7fdda6715f3f2fcecc"
+    },
+    {
+      "path": "src/mixed_robot_interfaces/package.xml",
+      "sha256": "a18356dab2510bf2bd0889c0896a4f89648327d4c693158777da10f08ca6f7aa"
+    },
+    {
+      "path": "src/mixed_robot_interfaces/srv/SetMode.srv",
+      "sha256": "3ca159041c3fd5bcd7d8b511a4de67cec530c90d8d2f0024e4c22ba60b468467"
+    },
+    {
+      "path": "src/mixed_robot_py/mixed_robot_py/__init__.py",
+      "sha256": "4f483bad21ebc95c904654d494bceb986a62bc52c296d15e0735f647bdc37448"
+    },
+    {
+      "path": "src/mixed_robot_py/mixed_robot_py/camera_publisher.py",
+      "sha256": "14aa0681dc0c73e36d36e905cf79801928d494c7db4bc415643aba954e1574b7"
+    },
+    {
+      "path": "src/mixed_robot_py/mixed_robot_py/fault_injector.py",
+      "sha256": "b48909c33690ecbf802f840751d2eeda80fe47f47ad953e735a79baf980cae6e"
+    },
+    {
+      "path": "src/mixed_robot_py/mixed_robot_py/object_detector.py",
+      "sha256": "fcdd49a6a44de1019c983e2d6173a17cc3d7ec61767c132f95747eacbedc51ed"
+    },
+    {
+      "path": "src/mixed_robot_py/package.xml",
+      "sha256": "3ec3d0809ad818866b6e193e3554a9b171597c2218f981a5a4d3f25b2ce74485"
+    },
+    {
+      "path": "src/mixed_robot_py/resource/mixed_robot_py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "src/mixed_robot_py/setup.cfg",
+      "sha256": "3e8f951d0ce2c486dbd74b3a575710a1e43c8c77eab5ff97bc0d5412c3ee9593"
+    },
+    {
+      "path": "src/mixed_robot_py/setup.py",
+      "sha256": "6eeb1e4c0bae175351e0a4cc4cfeccdcab3da5bda2a4b580af84df4329e710e0"
+    }
+  ],
+  "supported_architectures": [
+    "arm64",
+    "x86_64"
+  ],
+  "supported_distros": [
+    "humble",
+    "jazzy"
+  ]
+}

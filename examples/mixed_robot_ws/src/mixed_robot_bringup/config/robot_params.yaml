@@ -1,0 +1,25 @@
+camera_publisher:
+  ros__parameters:
+    frame_rate_hz: 5.0
+    qos_reliability: reliable
+    sensor_name: front_camera
+    frame_id: camera_link
+
+object_detector:
+  ros__parameters:
+    detection_label: obstacle
+    default_confidence: 0.9
+
+driver_node:
+  ros__parameters:
+    control_rate_hz: 2.0
+    robot_frame: base_link
+
+motor_lifecycle_node:
+  ros__parameters:
+    publish_rate_hz: 1.0
+    motor_id: left_drive
+
+filter_component:
+  ros__parameters:
+    min_confidence: 0.5

@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<launch>
+  <arg name="enable_faults" default="false"/>
+  <arg name="params_file" default="$(find-pkg-share mixed_robot_bringup)/config/robot_params.yaml"/>
+
+  <!-- Normal perception pipeline -->
+  <node unless="$(var enable_faults)" pkg="mixed_robot_py" exec="camera_publisher" name="camera_publisher" namespace="/" output="screen">
+    <param from="$(var params_file)"/>
+    <param name="qos_reliability" value="reliable"/>
+  </node>
+
+  <node unless="$(var enable_faults)" pkg="mixed_robot_py" exec="object_detector" name="object_detector" namespace="/" output="screen">
+    <param from="$(var params_file)"/>
+  </node>
+
+  <!-- Fault mode: QOS_INCOMPATIBLE (BEST_EFFORT publisher vs RELIABLE subscriber on /camera/frame) -->
+  <node if="$(var enable_faults)" pkg="mixed_robot_py" exec="camera_publisher" name="camera_publisher" namespace="/" output="screen">
+    <param from="$(var params_file)"/>
+    <param name="qos_reliability" value="best_effort"/>
+  </node>
+
+  <!-- Fault mode: DECLARED_NOT_LIVE (declared /detections publisher remapped away at launch) -->
+  <node if="$(var enable_faults)" pkg="mixed_robot_py" exec="object_detector" name="object_detector" namespace="/" output="screen">
+    <param from="$(var params_file)"/>
+    <remap from="/detections" to="/detections_remapped_away"/>
+  </node>
+</launch>

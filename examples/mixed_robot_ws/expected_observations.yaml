@@ -1,0 +1,361 @@
+schema_version: 1
+fixture_name: mixed_robot_ws
+description: >-
+  Generic MIT-licensed mobile-robot fixture workspace exercising Python, C++,
+  rclcpp_components, rclcpp_lifecycle, custom interfaces, cross-format launch
+  includes, and all seven deliberate Phase 0 faults.
+license: MIT
+supported_distros:
+  - humble
+  - jazzy
+supported_architectures:
+  - x86_64
+  - arm64
+
+packages:
+  - name: mixed_robot_interfaces
+    path: src/mixed_robot_interfaces
+    build_type: ament_cmake
+    license: MIT
+  - name: mixed_robot_py
+    path: src/mixed_robot_py
+    build_type: ament_python
+    license: MIT
+  - name: mixed_robot_cpp
+    path: src/mixed_robot_cpp
+    build_type: ament_cmake
+    license: MIT
+  - name: mixed_robot_bringup
+    path: src/mixed_robot_bringup
+    build_type: ament_cmake
+    license: MIT
+
+interfaces:
+  messages:
+    - name: mixed_robot_interfaces/msg/SensorFrame
+      file: src/mixed_robot_interfaces/msg/SensorFrame.msg
+      constants:
+        STATUS_OK: 0
+        STATUS_DEGRADED: 1
+      fields:
+        - { name: header, type: std_msgs/Header }
+        - { name: seq_id, type: uint32 }
+        - { name: sensor_name, type: string }
+        - { name: status, type: uint8 }
+        - { name: valid, type: bool }
+        - { name: calibration, type: "float32[4]" }
+        - { name: measurements, type: "float64[]" }
+    - name: mixed_robot_interfaces/msg/Detection
+      file: src/mixed_robot_interfaces/msg/Detection.msg
+      fields:
+        - { name: label, type: string }
+        - { name: confidence, type: float32 }
+        - { name: bbox, type: "float32[4]" }
+    - name: mixed_robot_interfaces/msg/DetectionArray
+      file: src/mixed_robot_interfaces/msg/DetectionArray.msg
+      fields:
+        - { name: frame, type: SensorFrame }
+        - { name: detections, type: "Detection[]" }
+  services:
+    - name: mixed_robot_interfaces/srv/SetMode
+      file: src/mixed_robot_interfaces/srv/SetMode.srv
+      constants:
+        MODE_IDLE: 0
+        MODE_ACTIVE: 1
+      request:
+        - { name: mode, type: uint8 }
+        - { name: reason, type: string }
+      response:
+        - { name: accepted, type: bool }
+        - { name: message, type: string }
+  actions:
+    - name: mixed_robot_interfaces/action/NavigateTrack
+      file: src/mixed_robot_interfaces/action/NavigateTrack.action
+      goal:
+        - { name: track_id, type: string }
+        - { name: max_speed, type: float32 }
+      result:
+        - { name: success, type: bool }
+        - { name: summary, type: string }
+      feedback:
+        - { name: progress, type: float32 }
+
+launch_graph:
+  files:
+    - path: src/mixed_robot_bringup/launch/robot.launch.py
+      format: python
+      arguments:
+        - { name: enable_faults, default: "false" }
+        - { name: exit_after_s, default: "30.0" }
+        - { name: params_file, default: "$(find-pkg-share mixed_robot_bringup)/config/robot_params.yaml" }
+    - path: src/mixed_robot_bringup/launch/perception.launch.xml
+      format: xml
+      arguments:
+        - { name: enable_faults, default: "false" }
+        - { name: params_file, default: "$(find-pkg-share mixed_robot_bringup)/config/robot_params.yaml" }
+    - path: src/mixed_robot_bringup/launch/control.launch.yaml
+      format: yaml
+      arguments:
+        - { name: enable_faults, default: "false" }
+        - { name: exit_after_s, default: "30.0" }
+        - { name: params_file, default: "$(find-pkg-share mixed_robot_bringup)/config/robot_params.yaml" }
+    - path: src/mixed_robot_bringup/launch/faults_scenario.launch.py
+      format: python
+      arguments:
+        - { name: include_faults, default: "true" }
+        - { name: include_component, default: "true" }
+        - { name: enable_multi_domain, default: "false" }
+        - { name: exit_after_s, default: "30.0" }
+        - { name: params_file, default: "$(find-pkg-share mixed_robot_bringup)/config/robot_params.yaml" }
+  includes:
+    - from: src/mixed_robot_bringup/launch/robot.launch.py
+      from_format: python
+      to: src/mixed_robot_bringup/launch/perception.launch.xml
+      to_format: xml
+      cross_format: true
+    - from: src/mixed_robot_bringup/launch/robot.launch.py
+      from_format: python
+      to: src/mixed_robot_bringup/launch/control.launch.yaml
+      to_format: yaml
+      cross_format: true
+    - from: src/mixed_robot_bringup/launch/faults_scenario.launch.py
+      from_format: python
+      to: src/mixed_robot_bringup/launch/robot.launch.py
+      to_format: python
+      cross_format: false
+
+nodes:
+  - fqn: /camera_publisher
+    package: mixed_robot_py
+    executable: camera_publisher
+    kind: plain
+    language: python
+    launch_source: perception.launch.xml
+    publishers:
+      - { topic: /camera/frame, type: mixed_robot_interfaces/msg/SensorFrame, qos_reliability: reliable }
+    subscribers: []
+    services: []
+    parameters:
+      frame_rate_hz: 5.0
+      qos_reliability: reliable
+      sensor_name: front_camera
+      frame_id: camera_link
+
+  - fqn: /object_detector
+    package: mixed_robot_py
+    executable: object_detector
+    kind: plain
+    language: python
+    launch_source: perception.launch.xml
+    publishers:
+      - { topic: /detections, type: mixed_robot_interfaces/msg/DetectionArray, qos_reliability: reliable }
+    subscribers:
+      - { topic: /camera/frame, type: mixed_robot_interfaces/msg/SensorFrame, qos_reliability: reliable }
+    services: []
+    parameters:
+      detection_label: obstacle
+      default_confidence: 0.9
+
+  - fqn: /driver_node
+    package: mixed_robot_cpp
+    executable: driver_node
+    kind: plain
+    language: cpp
+    launch_source: control.launch.yaml
+    publishers:
+      - { topic: /diagnostics_bus, type: std_msgs/msg/String, qos_reliability: reliable }
+    subscribers:
+      - { topic: /detections, type: mixed_robot_interfaces/msg/DetectionArray, qos_reliability: reliable }
+    services:
+      - { name: /driver/set_mode, type: mixed_robot_interfaces/srv/SetMode }
+    parameters:
+      control_rate_hz: 2.0
+      robot_frame: base_link
+
+  - fqn: /motor_lifecycle_node
+    package: mixed_robot_cpp
+    executable: motor_lifecycle_node
+    kind: lifecycle
+    language: cpp
+    launch_source: control.launch.yaml
+    publishers:
+      - { topic: /motor/cmd_status, type: std_msgs/msg/String, qos_reliability: reliable, managed: true }
+    subscribers: []
+    services: []
+    parameters:
+      publish_rate_hz: 1.0
+      motor_id: left_drive
+
+  - fqn: /perception_container
+    package: rclcpp_components
+    executable: component_container
+    kind: component_container
+    language: cpp
+    launch_source: faults_scenario.launch.py
+    publishers: []
+    subscribers: []
+    services: []
+    parameters: {}
+
+  - fqn: /filter_component
+    package: mixed_robot_cpp
+    plugin: mixed_robot_cpp::FilterComponent
+    kind: component
+    language: cpp
+    container: /perception_container
+    launch_source: faults_scenario.launch.py
+    publishers:
+      - { topic: /detections/filtered, type: mixed_robot_interfaces/msg/DetectionArray, qos_reliability: reliable }
+    subscribers:
+      - { topic: /detections, type: mixed_robot_interfaces/msg/DetectionArray, qos_reliability: reliable }
+    services: []
+    parameters:
+      min_confidence: 0.5
+
+topics:
+  - name: /camera/frame
+    type: mixed_robot_interfaces/msg/SensorFrame
+    normal_qos_reliability: reliable
+  - name: /detections
+    type: mixed_robot_interfaces/msg/DetectionArray
+    normal_qos_reliability: reliable
+  - name: /detections/filtered
+    type: mixed_robot_interfaces/msg/DetectionArray
+    normal_qos_reliability: reliable
+  - name: /diagnostics_bus
+    type: std_msgs/msg/String
+    normal_qos_reliability: reliable
+  - name: /motor/cmd_status
+    type: std_msgs/msg/String
+    normal_qos_reliability: reliable
+
+services:
+  - name: /driver/set_mode
+    type: mixed_robot_interfaces/srv/SetMode
+    server_node: /driver_node
+
+actions:
+  - name: mixed_robot_interfaces/action/NavigateTrack
+    status: interface_definition_only
+    notes: Defined in mixed_robot_interfaces for decoder and schema tests.
+
+faults:
+  - id: qos_incompatible
+    summary: Publisher BEST_EFFORT, subscriber RELIABLE on /camera/frame
+    expected_checks:
+      - QOS_INCOMPATIBLE
+    expect_no_warning: false
+    trigger:
+      launch_file: perception.launch.xml
+      arg: "enable_faults:=true"
+    subjects:
+      topic: /camera/frame
+      publisher_node: /camera_publisher
+      offered_reliability: best_effort
+      subscriber_node: /object_detector
+      requested_reliability: reliable
+    reproduction_command: "ros2 launch mixed_robot_bringup robot.launch.py enable_faults:=true"
+
+  - id: type_mismatch
+    summary: Two publishers with different message types on /diagnostics_bus
+    expected_checks:
+      - TYPE_MISMATCH
+    expect_no_warning: false
+    trigger:
+      launch_file: control.launch.yaml
+      arg: "enable_faults:=true"
+      node: /fault_type_mismatch
+      params:
+        fault_mode: type_mismatch
+        diagnostics_topic: /diagnostics_bus
+    subjects:
+      topic: /diagnostics_bus
+      publishers:
+        - { node: /driver_node, type: std_msgs/msg/String }
+        - { node: /fault_type_mismatch, type: std_msgs/msg/Int32 }
+    reproduction_command: "ros2 launch mixed_robot_bringup robot.launch.py enable_faults:=true"
+
+  - id: declared_not_live
+    summary: Declared /detections publisher remapped away at launch
+    expected_checks:
+      - DECLARED_NOT_LIVE
+    expect_no_warning: false
+    trigger:
+      launch_file: perception.launch.xml
+      arg: "enable_faults:=true"
+    subjects:
+      node: /object_detector
+      declared_topic: /detections
+      remapped_topic: /detections_remapped_away
+    reproduction_command: "ros2 launch mixed_robot_bringup robot.launch.py enable_faults:=true"
+
+  - id: node_exit_after_30s
+    summary: Node exits with non-zero status after 30 s
+    expected_checks:
+      - MISSING_NODE
+      - NODE_CRASHED
+    expect_no_warning: false
+    trigger:
+      launch_file: control.launch.yaml
+      arg: "enable_faults:=true"
+      node: /transient_node
+      params:
+        fault_mode: exit_after
+        exit_after_s: 30.0
+    subjects:
+      node: /transient_node
+      exit_code: 1
+      exit_after_s: 30.0
+    reproduction_command: >-
+      ros2 launch mixed_robot_bringup robot.launch.py enable_faults:=true exit_after_s:=30.0
+
+  - id: tf_orphan
+    summary: Static transform to an orphan frame disconnected from base_link
+    expected_checks:
+      - TF_ORPHAN
+    expect_no_warning: false
+    trigger:
+      launch_file: control.launch.yaml
+      arg: "enable_faults:=true"
+      node: /orphan_static_tf
+    subjects:
+      parent_frame: orphan_root
+      child_frame: orphan_lidar_link
+    reproduction_command: "ros2 launch mixed_robot_bringup robot.launch.py enable_faults:=true"
+
+  - id: duplicate_node_name
+    summary: Two nodes with the same FQN (/driver_node) in one ROS domain
+    expected_checks:
+      - DUPLICATE_NODE_NAME
+    expect_no_warning: false
+    trigger:
+      launch_file: control.launch.yaml
+      arg: "enable_faults:=true"
+      params:
+        fault_mode: duplicate_name
+    subjects:
+      fqn: /driver_node
+      instances:
+        - { package: mixed_robot_cpp, executable: driver_node }
+        - { package: mixed_robot_py, executable: fault_injector }
+    reproduction_command: "ros2 launch mixed_robot_bringup robot.launch.py enable_faults:=true"
+
+  - id: multi_domain_same_fqn
+    summary: Same FQN (/camera_publisher) in two ROS domains kept separate with no warning
+    expected_checks: []
+    expect_no_warning: true
+    expect_separate_runtime_instances: true
+    trigger:
+      launch_file: faults_scenario.launch.py
+      args: "include_faults:=false enable_multi_domain:=true"
+    subjects:
+      fqn: /camera_publisher
+      domains:
+        - 11
+        - 12
+    reproduction_command: >-
+      ros2 launch mixed_robot_bringup faults_scenario.launch.py
+      include_faults:=false enable_multi_domain:=true
+    manual_commands:
+      - "ROS_DOMAIN_ID=11 ros2 run mixed_robot_py camera_publisher"
+      - "ROS_DOMAIN_ID=12 ros2 run mixed_robot_py camera_publisher"

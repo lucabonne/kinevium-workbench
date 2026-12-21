@@ -1,0 +1,78 @@
+launch:
+  - arg:
+      name: enable_faults
+      default: "false"
+  - arg:
+      name: exit_after_s
+      default: "30.0"
+  - arg:
+      name: params_file
+      default: "$(find-pkg-share mixed_robot_bringup)/config/robot_params.yaml"
+
+  - node:
+      pkg: mixed_robot_cpp
+      exec: driver_node
+      name: driver_node
+      namespace: "/"
+      output: screen
+      param:
+        - from: "$(var params_file)"
+
+  - node:
+      pkg: mixed_robot_cpp
+      exec: motor_lifecycle_node
+      name: motor_lifecycle_node
+      namespace: "/"
+      output: screen
+      param:
+        - from: "$(var params_file)"
+
+  # Deliberate fault: TYPE_MISMATCH (Int32 vs String on /diagnostics_bus)
+  - node:
+      if: "$(var enable_faults)"
+      pkg: mixed_robot_py
+      exec: fault_injector
+      name: fault_type_mismatch
+      namespace: "/"
+      output: screen
+      param:
+        - name: fault_mode
+          value: type_mismatch
+        - name: diagnostics_topic
+          value: /diagnostics_bus
+
+  # Deliberate fault: MISSING_NODE / NODE_CRASHED (exits non-zero after exit_after_s)
+  - node:
+      if: "$(var enable_faults)"
+      pkg: mixed_robot_py
+      exec: fault_injector
+      name: transient_node
+      namespace: "/"
+      output: screen
+      param:
+        - name: fault_mode
+          value: exit_after
+        - name: exit_after_s
+          value: "$(var exit_after_s)"
+
+  # Deliberate fault: DUPLICATE_NODE_NAME (same FQN /driver_node as C++ driver_node)
+  - node:
+      if: "$(var enable_faults)"
+      pkg: mixed_robot_py
+      exec: fault_injector
+      name: driver_node
+      namespace: "/"
+      output: screen
+      param:
+        - name: fault_mode
+          value: duplicate_name
+
+  # Deliberate fault: TF_ORPHAN (disconnected static transform to orphan_lidar_link)
+  - node:
+      if: "$(var enable_faults)"
+      pkg: tf2_ros
+      exec: static_transform_publisher
+      name: orphan_static_tf
+      namespace: "/"
+      output: screen
+      args: "--x 0 --y 0 --z 0 --roll 0 --pitch 0 --yaw 0 --frame-id orphan_root --child-frame-id orphan_lidar_link"
