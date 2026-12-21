@@ -26,9 +26,16 @@ for n in 0 1 2 3 4 5 6 7 8; do
 done
 
 echo "== Phase 0 issues"
+# REST only (works where GraphQL is unavailable); skips issues whose title already exists.
+PHASE0=$(gh api "repos/$REPO/milestones?state=all" --jq '.[] | select(.title=="Phase 0") | .number')
+EXISTING=$(gh api "repos/$REPO/issues?state=all&per_page=100" --jq '.[].title')
 issue() {
   local title="$1" labels="$2" body="$3"
-  gh issue create --repo "$REPO" --title "$title" --label "$labels" --milestone "Phase 0" --body "$body"
+  if grep -qxF "$title" <<<"$EXISTING"; then echo "exists: $title"; return; fi
+  local args=(-X POST "repos/$REPO/issues" -f title="$title" -f body="$body" -F milestone="$PHASE0")
+  IFS=',' read -ra L <<<"$labels"
+  for l in "${L[@]}"; do args+=(-f "labels[]=$l"); done
+  gh api "${args[@]}" --jq '"#\(.number) \(.title)"'
 }
 
 issue "App ↔ core handshake: start core, authenticated loopback WebSocket, connected state" "app,core" \
