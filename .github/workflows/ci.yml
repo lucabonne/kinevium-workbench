@@ -101,6 +101,27 @@ jobs:
           fi
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends "${apt_pkgs[@]}"
+      - name: Allow bwrap user namespaces via scoped AppArmor profile (Ubuntu 24.04)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sysctl_file=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [ -e "$sysctl_file" ] && [ "$(cat "$sysctl_file")" = "1" ]; then
+            if [ ! -f /etc/apparmor.d/bwrap ]; then
+              sudo tee /etc/apparmor.d/bwrap > /dev/null <<'EOF'
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+            include if exists <local/bwrap>
+          }
+          EOF
+            fi
+            sudo apparmor_parser -r /etc/apparmor.d/bwrap
+            echo "Loaded AppArmor userns profile for /usr/bin/bwrap"
+          else
+            echo "apparmor_restrict_unprivileged_userns not active; nothing to do"
+          fi
       - name: Build and test kinevium_agent in bare system Python (D30)
         shell: bash
         run: |
@@ -172,9 +193,10 @@ jobs:
           assert major >= 2, f"Expected pydantic>=2, got {pydantic.__version__}"
           print(f"Verified pydantic {pydantic.__version__} alongside rclpy")
           EOF
-          PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+          KINEVIUM_REQUIRE_BWRAP=1 \
+            PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
             PYTHONPATH="${PWD}/core/kinevium_core:${PYTHONPATH:-}" \
-            .core-venv/bin/python -m pytest core/kinevium_core/test -v
+            .core-venv/bin/python -m pytest core/kinevium_core/test -v -rs
       - name: Run compatibility probe (if present)
         id: probe
         shell: bash
