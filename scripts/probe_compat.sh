@@ -223,6 +223,25 @@ def _probe_rmw_zenoh(
     }
 
 
+def _make_topic_metadata(rosbag2_py: Any) -> Any:
+    """Build TopicMetadata portably across rosbag2_py generations.
+
+    Jazzy (and newer) require an ``id`` argument; Humble's binding has no ``id``
+    and rejects it with TypeError. Optional arguments (offered_qos_profiles,
+    type_description_hash) are left at their defaults, whose type differs
+    between distros (str on Humble, list on Jazzy).
+    """
+    kwargs: dict[str, Any] = {
+        "name": "/kinevium_probe",
+        "type": "std_msgs/msg/String",
+        "serialization_format": "cdr",
+    }
+    try:
+        return rosbag2_py.TopicMetadata(id=0, **kwargs)
+    except TypeError:
+        return rosbag2_py.TopicMetadata(**kwargs)
+
+
 def _probe_mcap_roundtrip(
     apt_packages: dict[str, dict[str, Any]],
     ros_distro: str | None,
@@ -256,11 +275,7 @@ def _probe_mcap_roundtrip(
                 )
                 writer = rosbag2_py.SequentialWriter()
                 writer.open(storage_options, converter_options)
-                topic_meta = rosbag2_py.TopicMetadata(
-                    name="/kinevium_probe",
-                    type="std_msgs/msg/String",
-                    serialization_format="cdr",
-                )
+                topic_meta = _make_topic_metadata(rosbag2_py)
                 writer.create_topic(topic_meta)
                 # Minimal CDR encapsulation (little-endian) + uint32 length=3 + "ok\0"
                 sample_cdr = b"\x00\x01\x00\x00\x03\x00\x00\x00ok\x00"
