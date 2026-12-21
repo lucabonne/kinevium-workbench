@@ -12,12 +12,12 @@ Items marked **Owner action** need the repository owner (Luca Bonetti, `lucabonn
 | Locked builds (`uv.lock`, `app/pnpm-lock.yaml`; `uv sync --locked`, `pnpm install --frozen-lockfile`) | Done | Maintainers |
 | Collaborator `DottorBooom` with write access | Check in Settings → Collaborators | **Owner action** |
 | Squash-only merges, PR title as commit message (section 3) | Check in repository settings | **Owner action** |
-| Install the DCO GitHub App (https://github.com/apps/dco/installations/new) | Pending | **Owner action** |
+| Install the DCO GitHub App (https://github.com/apps/dco/installations/new) | Done (21 Dec 2026, reported by the owner); the `DCO` check reports on new pushes | **Owner action** |
 | Apply `.github/rulesets/main.json` (section 4), after the DCO App is installed and the required checks exist on `main` | Pending | **Owner action** |
-| PR checks: `ci-ok`, `DCO`, `Validate PR title` | Workflows in repository; required once the ruleset is applied | Maintainers |
+| PR checks: `ci-ok`, `DCO`, `Validate PR title`, `security-ok` | Workflows in repository; required once the ruleset is applied | Maintainers |
 | Create the `KINEVIUM` Projects v2 board | Pending | **Owner action** |
 | Phase milestones `Phase 0` to `Phase 8`, labels and Phase 0 issues (`scripts/create_issues.sh`) | Check that they exist | Maintainers (milestones need write access) |
-| Verify the rules with a **throwaway PR in a test repository** (unsigned commit is blocked, bad title is blocked, failing check blocks merge, force-push and deletion are refused) | Pending | **Owner action** (needs a separate test repository) |
+| Verify the rules with a **throwaway PR in a test repository** (unsigned commit is blocked, bad title is blocked, failing check blocks merge, force-push and deletion are refused) | Check detection done; see the [E01 evidence record](evidence/p0-04-e01.md). GitHub enforcement (merge blocked, force-push and deletion refused) is still to confirm on this repository after the ruleset is applied | Maintainers; ruleset is an **owner action** |
 | Name check (§18.1) | Pending; see the [name check record](name-check.md). The repository is already public, so this is the immediate priority | Maintainers |
 
 ## 1. Name check
@@ -48,7 +48,7 @@ Install the **DCO** GitHub App first (https://github.com/apps/dco/installations/
 gh api -X POST repos/lucabonne/kinevium-workbench/rulesets --input .github/rulesets/main.json
 ```
 
-The ruleset requires a PR, the `ci-ok`, `DCO` and `Validate PR title` checks, squash merge only, and blocks force-push and deletion. No review is required (self-merge is allowed).
+The ruleset requires a PR, the `ci-ok`, `DCO`, `Validate PR title` and `security-ok` checks, squash merge only, and blocks force-push and deletion. No review is required (self-merge is allowed).
 
 If the API rejects a field, create it in **Settings → Rules → Rulesets** with the same rules.
 
@@ -77,3 +77,13 @@ The script creates the labels, milestones `Phase 0` … `Phase 8`, the Phase 0 i
 ## 8. Lockfiles
 
 `app/pnpm-lock.yaml` and `uv.lock` are committed, and CI installs from them (`uv sync --locked`, `pnpm install --frozen-lockfile`). Several dependencies have newer major versions available (e.g. Vite); let Dependabot propose those upgrades as separate PRs rather than mixing them into feature work.
+
+## 5. Check required checks on open PRs
+
+`scripts/check_required_checks.py` compares the required checks in `.github/rulesets/main.json`
+with what each open PR reported, and names any check that is missing or not green. It works
+before the ruleset is applied and is how a removed or renamed required check shows up (E01):
+
+```bash
+python3 scripts/check_required_checks.py lucabonne/kinevium-workbench
+```
