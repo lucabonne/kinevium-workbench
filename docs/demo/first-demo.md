@@ -9,7 +9,7 @@ to show yet. Live actions stay disabled in every state below.
 
 ## Prerequisites
 
-- Linux or macOS desktop, Node 22, pnpm 9, [uv](https://docs.astral.sh/uv/).
+- Linux desktop (Ubuntu 22.04 or 24.04 reference), Node 22, pnpm 9, [uv](https://docs.astral.sh/uv/).
 - This repository checked out.
 
 ```bash
@@ -51,10 +51,10 @@ source revision for `/lidar_driver`). The view is not stale.
 
 ### 3. Stale
 
-Simulate a core crash by killing the core process (Linux/macOS):
+Simulate a core crash by killing the core process:
 
 ```bash
-pkill -KILL -f 'kinevium_core --serve'
+pkill -KILL -f 'kinevium[_-]core.*--serve'
 ```
 
 The panel reads **Core: disconnected (stale)** with the badge **Stale view — live actions
