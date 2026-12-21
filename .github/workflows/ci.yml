@@ -29,10 +29,10 @@ jobs:
         run: uv run --locked ruff format --check .
       - name: Mypy strict check
         run: uv run --locked mypy core/kinevium_core/kinevium_core core/kinevium_agent/kinevium_agent
-      - name: Validate reference benchmark definitions
+      - name: Validate benchmark definitions and frozen P0-15 inputs
         run: |
           if [ -f tests/benchmark/test_reference_benchmarks.py ]; then
-            uv run --locked pytest tests/benchmark -q
+            uv run --locked --group compat pytest tests/benchmark -q -rs
           else
             echo "Skipping tests/benchmark (not present yet)."
           fi

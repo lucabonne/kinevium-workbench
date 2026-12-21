@@ -1,6 +1,6 @@
 # Reference benchmarks
 
-> **Engineering targets only — not verified performance claims.** All numeric budgets in this directory and in [`reference_benchmarks.json`](reference_benchmarks.json) are **proposed engineering targets** from design specification v0.12 (§10.3, §14.1–§14.3, §15.5). Do not advertise them as verified performance, minimum system requirements, or compatibility claims until measured on the listed reference hardware and validated in Phase 8 (D27, D72).
+> **Engineering targets only — not verified performance claims.** All numeric budgets in this directory and in [`reference_benchmarks.json`](reference_benchmarks.json) are **proposed engineering targets** from design specification v0.13 (§10.3, §14.1–§14.3, §15.5). Do not advertise them as verified performance, minimum system requirements, or compatibility claims until measured on the listed reference hardware and validated in Phase 8 (D27, D72).
 
 ## Status
 
@@ -46,6 +46,26 @@ Current baseline status for every metric and platform combination: **`target_unm
 4. **Sample size and statistics.** Use the per-benchmark `sample_size` in `reference_benchmarks.json` (minimum 30 timed samples for latency/relayout/seek metrics; 60 s windows across 3 trials for memory and rate metrics). Report **median (p50)** and **p95**, plus `min`, `max`, and sample count `n`. Never report single best-run cherry-picks.
 5. **`RATE_LOW` comparison against `ros2 topic hz`.** Run both measurements with **identical QoS profiles, identical observation point** (same host/agent/network path), and a steady reference stream after the 5 s warm-up. Target agreement is within ~5% relative error for that steady reference stream — not a general guarantee for bursty, lossy, or CPU-saturated links.
 6. **Recording results (D72, §17.2).** When results are collected in Phase 1/3/5/8, attach reproducible commands, raw outputs, and metadata (`commit`, `os`, `ros_distro`, `arch`, `dependency_versions`, `expected`, `actual`, `reviewer`, `date`). Keep unmeasured, blocked, and unsupported combinations clearly distinguished.
+
+## Frozen inputs (P0-15, scenario E03)
+
+[`benchmark_inputs.json`](benchmark_inputs.json) freezes everything a run needs *before* anything is measured: the seed (`20261221`), fixture generators and their sha256 digests (500-node / 2,000-edge synthetic graph, `mixed_robot_ws` manifest and expected faults, offline demo, reference bag definition and content digest), the ROS environment per reference platform, the per-run reference-host fields, the repetition protocol (5 warm-up, at least 30 measured, median / p95 / worst; 10 clean launches for startup; throughput fields) and an exact start/stop measurement point for every benchmark id. Its status is `frozen_inputs_unmeasured`: it contains no measured value. Fixtures that cannot be produced yet are marked `defined_not_generated` with the phase and what is missing.
+
+```bash
+export PYTHONPATH=core/kinevium_core
+python -m kinevium_core.benchmark.synthetic_graph --check tests/benchmark/benchmark_inputs.json
+python -m kinevium_core.benchmark.reference_bag --check tests/benchmark/benchmark_inputs.json  # needs: uv sync --group compat
+python -m kinevium_core.benchmark.reference_bag --out /tmp/reference_bag                    # writes the bag; never committed
+uv run --locked pytest tests/benchmark -q
+```
+
+### Core smoke harness
+
+`python tests/benchmark/run_core_benchmarks.py [--quick] [--output result.json]` measures only what exists without the UI: building the reference graph, snapshot JSON serialisation (and size), per-delta cost through the D70 `StreamTracker`, and the node-graph projection. It reports median, p95 and worst, and emits an evidence-shaped record (requirements D27/D72, task P0-15, scenario E03) with status `harness_smoke`. Smoke numbers are not performance claims, and the harness never writes into `reference_benchmarks.json`.
+
+### Reference host caveat
+
+No reference hardware exists yet: `reference_host.status` is `pending_owner_first_reference_run`. GitHub-hosted runners may be used only as a harness smoke host and are never a performance reference. Record the fields listed in `reference_host.required_fields` for every run, repeat a stable baseline before changing a threshold, and treat a missing measurement as untested (design §22.5).
 
 ## Validation
 

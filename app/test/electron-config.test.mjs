@@ -188,3 +188,8 @@ test('every ipcMain channel registered in main/credential modules is reviewed', 
   assert.equal(credChannels.length, 6);
   assert.match(credIpc, /isTrusted\(event\)/);
 });
+
+test('core auto-start is skipped only when KINEVIUM_NO_AUTOSTART_CORE=1 (first-demo offline state)', () => {
+  assert.match(mainSrc, /process\.env\.KINEVIUM_NO_AUTOSTART_CORE !== '1'/);
+  assert.match(mainSrc, /if \(process\.env\.KINEVIUM_NO_AUTOSTART_CORE !== '1'\) \{\s*void coreManager\.openOfflineDemo\(\);\s*\}/);
+});

@@ -533,3 +533,17 @@ def test_js_linter_flags_git_child_process_and_skips_node_modules(tmp_path: Path
     assert len(violations) == 2
     assert any("bad.ts:2" in v for v in violations)
     assert any("bad2.mjs:1" in v for v in violations)
+
+
+def test_ast_linter_skips_third_party_python_trees(tmp_path: Path) -> None:
+    """Vendored Python (e.g. node-gyp under app/node_modules) is not scanned (P0-15 finding)."""
+    bad = 'import subprocess\nsubprocess.check_output(["git", "status"])\n'
+    vendored = tmp_path / "app" / "node_modules" / "node-gyp" / "update-gyp.py"
+    vendored.parent.mkdir(parents=True)
+    vendored.write_text(bad, encoding="utf-8")
+    own = tmp_path / "scripts" / "tool.py"
+    own.parent.mkdir(parents=True)
+    own.write_text(bad, encoding="utf-8")
+    violations = _linter_mod.scan_directory(tmp_path, tmp_path)
+    assert any("scripts/tool.py" in v for v in violations)
+    assert not any("node_modules" in v for v in violations)

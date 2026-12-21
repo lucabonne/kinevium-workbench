@@ -146,7 +146,12 @@ app.whenReady().then(() => {
   installCspHeaders();
   registerIpcHandlers();
   createWindow();
-  void coreManager.openOfflineDemo();
+  // KINEVIUM_NO_AUTOSTART_CORE=1 leaves the app in its genuine `offline` state (no core
+  // session) until the user clicks "Open offline demo". Used by the first-demo walkthrough
+  // (docs/demo/first-demo.md) and its e2e test; unset in normal use.
+  if (process.env.KINEVIUM_NO_AUTOSTART_CORE !== '1') {
+    void coreManager.openOfflineDemo();
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

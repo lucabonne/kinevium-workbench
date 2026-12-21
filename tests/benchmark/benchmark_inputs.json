@@ -1,0 +1,313 @@
+{
+  "schema_version": 1,
+  "design_revision": "v0.13",
+  "frozen_date": "2026-12-21",
+  "status": "frozen_inputs_unmeasured",
+  "task_ids": [
+    "P0-15"
+  ],
+  "scenario_ids": [
+    "E03"
+  ],
+  "requirement_ids": [
+    "D27",
+    "D72"
+  ],
+  "disclaimer": "These are frozen benchmark INPUTS only. No performance value has been measured on reference hardware; every benchmark in reference_benchmarks.json stays target_unmeasured. A missing measurement remains untested (design \u00a722.5).",
+  "seed": 20261221,
+  "fixtures": {
+    "synthetic_graph_500_2000": {
+      "status": "frozen",
+      "generator": "kinevium_core.benchmark.synthetic_graph:build_reference_graph",
+      "seed": 20261221,
+      "node_count": 500,
+      "edge_count": 2000,
+      "projection": "nodes = sorted ids of model.runtime (isolated nodes included); edges = distinct (publisher runtime_id, subscriber runtime_id, topic_id) triples where a publisher endpoint and a subscriber endpoint share topic_id, both have a runtime_id and the two runtime ids differ.",
+      "digest_definition": "sha256 of json.dumps(model.model_dump(mode='json'), sort_keys=True, separators=(',', ':'))",
+      "sha256": "97e67715928110949598c2306f5607fae7cad81125eff59f5f8f90f41ae34491",
+      "structure": "6 namespaces (/robot1, /robot2, /sensors, /nav, /perception, /tools); 6 feedback cycles (sizes 2-4); fan-out and fan-in topics; 2 topics with conflicting interface variants; 5 isolated nodes; recorded synthetic domain 77.",
+      "check_command": "python -m kinevium_core.benchmark.synthetic_graph --check tests/benchmark/benchmark_inputs.json"
+    },
+    "mixed_robot_ws": {
+      "status": "frozen",
+      "path": "examples/mixed_robot_ws",
+      "seed": 20261221,
+      "manifest_path": "examples/mixed_robot_ws/fixture_manifest.json",
+      "manifest_sha256": "4a82ed349cf204844c5b6c5769872361c72e57bee04463d712fa3f48762fc49b",
+      "manifest_digest_definition": "sha256 of json.dumps(parsed manifest, sort_keys=True, separators=(',', ':'))",
+      "expected_fault_ids": [
+        "declared_not_live",
+        "duplicate_node_name",
+        "multi_domain_same_fqn",
+        "node_exit_after_30s",
+        "qos_incompatible",
+        "tf_orphan",
+        "type_mismatch"
+      ],
+      "check_command": "python -m kinevium_core.fixture_manifest --output examples/mixed_robot_ws/fixture_manifest.json --check"
+    },
+    "offline_demo": {
+      "status": "frozen",
+      "generator": "kinevium_core.server.synthetic:build_synthetic_model",
+      "sha256": "fa2af8c0a5e560df01bc19eaba36d1dc98290138346d1e26e33522bddd844fae",
+      "digest_definition": "same canonical JSON digest as synthetic_graph_500_2000"
+    },
+    "reference_bag": {
+      "status": "frozen",
+      "generator": "kinevium_core.benchmark.reference_bag",
+      "definition": {
+        "seed": 20261221,
+        "storage_id": "mcap",
+        "typestore": "ROS2_HUMBLE",
+        "start_time_ns": 1734796800000000000,
+        "duration_s": 10,
+        "image": {
+          "width": 64,
+          "height": 48,
+          "encoding": "rgb8"
+        },
+        "scan_beams": 360,
+        "topics": [
+          {
+            "topic": "/scan",
+            "type": "sensor_msgs/msg/LaserScan",
+            "rate_hz": 10,
+            "message_count": 100
+          },
+          {
+            "topic": "/odom",
+            "type": "nav_msgs/msg/Odometry",
+            "rate_hz": 50,
+            "message_count": 500
+          },
+          {
+            "topic": "/tf",
+            "type": "tf2_msgs/msg/TFMessage",
+            "rate_hz": 100,
+            "message_count": 1000
+          },
+          {
+            "topic": "/camera/image_raw",
+            "type": "sensor_msgs/msg/Image",
+            "rate_hz": 5,
+            "message_count": 50
+          }
+        ],
+        "total_message_count": 1650,
+        "digest_definition": "sha256 over, for each message ordered by (timestamp_ns, topic): len(topic) as u32le, topic utf-8, timestamp_ns as u64le, len(cdr) as u32le, cdr bytes serialized with the named typestore."
+      },
+      "content_sha256": "8c7dcda52648d2599d6f3814a02db68ae263499efa4a3d5556fbe8521da96aa3",
+      "binary_committed": false,
+      "storage_note": "MCAP is the intended storage id; the generator falls back to sqlite3 only if the installed rosbags cannot write MCAP. The content digest is storage independent. Verified with rosbags 0.11.11 writing mcap.",
+      "check_command": "python -m kinevium_core.benchmark.reference_bag --check tests/benchmark/benchmark_inputs.json"
+    },
+    "indexed_reference_session": {
+      "status": "defined_not_generated",
+      "planned_phase": "Phase 3 (session recording and index)",
+      "missing": "Session recorder, events.sqlite index and 10 s graph keyframes with sequenced deltas do not exist yet; the reference bag can be reused as the MCAP payload."
+    },
+    "steady_reference_topic_stream": {
+      "status": "defined_not_generated",
+      "planned_phase": "Phase 1 (live collection)",
+      "missing": "A live publisher at 30 Hz and 100 Hz with fixed QoS, the RATE_LOW estimator and a ros2 topic hz comparison on a ROS install are required."
+    },
+    "heavy_preview_stream": {
+      "status": "defined_not_generated",
+      "planned_phase": "Phase 5 (topic preview)",
+      "missing": "A high-bandwidth publisher (for example 1920x1080 rgb8 at 30 Hz) and the preview throttling path do not exist yet."
+    },
+    "multi_domain_sim": {
+      "status": "defined_not_generated",
+      "planned_phase": "Phase 1 (live collection)",
+      "missing": "Several isolated ROS domain contexts with identical FQNs and concurrent collectors need the agent collector; not implemented yet."
+    }
+  },
+  "ros_environment": {
+    "humble-ubuntu2204-x86_64": {
+      "ROS_DISTRO": "humble",
+      "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp",
+      "ROS_DOMAIN_ID": "77",
+      "python_version": "3.10",
+      "ROS_LOCALHOST_ONLY": "1"
+    },
+    "jazzy-ubuntu2404-x86_64": {
+      "ROS_DISTRO": "jazzy",
+      "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp",
+      "ROS_DOMAIN_ID": "77",
+      "python_version": "3.12",
+      "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST"
+    },
+    "humble-ubuntu2204-arm64": {
+      "ROS_DISTRO": "humble",
+      "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp",
+      "ROS_DOMAIN_ID": "77",
+      "python_version": "3.10",
+      "ROS_LOCALHOST_ONLY": "1"
+    },
+    "jazzy-ubuntu2404-arm64": {
+      "ROS_DISTRO": "jazzy",
+      "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp",
+      "ROS_DOMAIN_ID": "77",
+      "python_version": "3.12",
+      "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST"
+    }
+  },
+  "reference_host": {
+    "status": "pending_owner_first_reference_run",
+    "statement": "No reference hardware exists yet. The owner must complete the first reference run on dedicated physical hardware listed in reference_benchmarks.json. GitHub-hosted runners may only be used as a harness smoke host and are never a performance reference.",
+    "smoke_host_allowed": [
+      "github_hosted_runner"
+    ],
+    "performance_reference_allowed": false,
+    "required_fields": [
+      "cpu_model",
+      "cpu_cores",
+      "ram_total_mb",
+      "gpu_model",
+      "gpu_driver_version",
+      "kernel_version",
+      "os_release",
+      "display_resolution",
+      "display_scale",
+      "viewport_size",
+      "power_profile",
+      "background_load",
+      "middleware_rmw",
+      "ros_distro",
+      "python_version",
+      "commit_sha"
+    ],
+    "values": null
+  },
+  "repetitions": {
+    "interactive_latency": {
+      "warm_up": 5,
+      "measured_min": 30,
+      "statistics": [
+        "median",
+        "p95",
+        "worst"
+      ]
+    },
+    "startup": {
+      "clean_launches": 10,
+      "note": "Each startup measurement uses a separate clean launch; no warm caches carried over.",
+      "statistics": [
+        "median",
+        "p95",
+        "worst"
+      ]
+    },
+    "throughput": {
+      "record": [
+        "input_rate",
+        "sustained_write_rate",
+        "duration",
+        "bytes",
+        "drops",
+        "reserve_at_stop"
+      ]
+    },
+    "baseline_policy": "Repeat a stable baseline before changing any threshold.",
+    "missing_measurement": "untested"
+  },
+  "metric_definitions": [
+    {
+      "benchmark_id": "synthetic_graph_scale",
+      "fixture_id": "synthetic_graph_500_2000",
+      "start": "Core loads the 500-node, 2,000-edge snapshot (SnapshotMessage applied by StreamTracker).",
+      "stop": "The graph view reports 500 nodes and 2,000 edges all rendered and interactive, with no element dropped or silently clustered.",
+      "unit": "nodes_and_edges",
+      "kind": "capacity_check"
+    },
+    {
+      "benchmark_id": "graph_update_visible_latency",
+      "fixture_id": "synthetic_graph_500_2000",
+      "start": "Core emits (or the collector observes) a DeltaMessage changing one visible element (core timestamp at send).",
+      "stop": "The changed element is painted in the renderer (first frame whose pixels reflect the change, via requestAnimationFrame callback timestamp).",
+      "unit": "ms",
+      "kind": "interactive_latency"
+    },
+    {
+      "benchmark_id": "navigation_fps",
+      "fixture_id": "synthetic_graph_500_2000",
+      "start": "Scripted pan and zoom gesture over the full graph starts (first input event).",
+      "stop": "Gesture ends; frames per second computed from presented frames over the gesture window (renderer frame timestamps).",
+      "unit": "fps",
+      "kind": "interactive_latency",
+      "note": "Reported as sustained fps; target is an upper-bounded 60 fps ceiling."
+    },
+    {
+      "benchmark_id": "incremental_node_relayout",
+      "fixture_id": "synthetic_graph_500_2000",
+      "start": "A single node is added or moved (input event or delta received by the layout worker).",
+      "stop": "The ELK/layout worker returns positions and the renderer paints the updated layout.",
+      "unit": "ms",
+      "kind": "interactive_latency"
+    },
+    {
+      "benchmark_id": "indexed_session_seek",
+      "fixture_id": "indexed_reference_session",
+      "start": "Seek command issued to an indexed session (timeline click event).",
+      "stop": "Graph state and topic samples for the target time are rendered.",
+      "unit": "ms",
+      "kind": "interactive_latency"
+    },
+    {
+      "benchmark_id": "desktop_core_ram_incremental",
+      "fixture_id": "synthetic_graph_500_2000",
+      "start": "Core process RSS sampled after clean launch and 60 s idle, before the snapshot is loaded (baseline).",
+      "stop": "Core process RSS (including child workers) sampled at the end of a 60 s window with the 500/2000 graph loaded; value is stop minus start. 3 trials.",
+      "unit": "MB",
+      "kind": "memory",
+      "window_s": 60,
+      "trials": 3
+    },
+    {
+      "benchmark_id": "agent_ram_incremental",
+      "fixture_id": "multi_domain_sim",
+      "start": "Agent process RSS after clean start with no observed domains (baseline).",
+      "stop": "Agent RSS at the end of a 60 s passive observation window across the simulated domains; value is stop minus start. Excludes ROS middleware and recording buffers. 3 trials.",
+      "unit": "MB",
+      "kind": "memory",
+      "window_s": 60,
+      "trials": 3
+    },
+    {
+      "benchmark_id": "file_reanalysis_scope",
+      "fixture_id": "mixed_robot_ws",
+      "start": "A single file in the fixture workspace is modified on disk.",
+      "stop": "Incremental analysis completes; ratio = files re-analysed / files affected by the change (expected files computed from the dependency cache).",
+      "unit": "ratio",
+      "kind": "count_ratio"
+    },
+    {
+      "benchmark_id": "topic_preview_ordinary_rate",
+      "fixture_id": "steady_reference_topic_stream",
+      "start": "Preview subscription opened for an ordinary topic (after 5 s warm-up).",
+      "stop": "Count of preview frames delivered to the UI over a 60 s window divided by 60; 3 trials.",
+      "unit": "Hz",
+      "kind": "rate",
+      "window_s": 60,
+      "trials": 3
+    },
+    {
+      "benchmark_id": "topic_preview_heavy_rate",
+      "fixture_id": "heavy_preview_stream",
+      "start": "Preview subscription opened for the heavy topic (after 5 s warm-up).",
+      "stop": "Count of preview frames delivered to the UI over a 60 s window divided by 60; payload cap observed; 3 trials.",
+      "unit": "Hz",
+      "kind": "rate",
+      "window_s": 60,
+      "trials": 3
+    },
+    {
+      "benchmark_id": "rate_low_accuracy_vs_ros2_topic_hz",
+      "fixture_id": "steady_reference_topic_stream",
+      "start": "RATE_LOW and ros2 topic hz both start on the same steady stream, same QoS and observation point (after 5 s warm-up).",
+      "stop": "Both stop after the same window; value is abs(RATE_LOW - hz) / hz * 100 per repetition.",
+      "unit": "percent",
+      "kind": "relative_error"
+    }
+  ]
+}
