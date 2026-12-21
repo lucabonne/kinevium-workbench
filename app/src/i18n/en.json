@@ -1,0 +1,13 @@
+{
+  "app": {
+    "name": "KINEVIUM",
+    "nameLine": "Open-source robotics workspace for ROS 2.",
+    "tagline": "See your robots take shape."
+  },
+  "status": {
+    "core": "Core",
+    "not-started": "not started",
+    "connecting": "connecting…",
+    "connected": "connected"
+  }
+}

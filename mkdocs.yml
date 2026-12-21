@@ -1,0 +1,51 @@
+site_name: KINEVIUM
+site_description: Open-source robotics workspace for ROS 2
+repo_name: kinevium-workbench
+repo_url: https://github.com/lucabonne/kinevium-workbench
+copyright: Copyright &copy; 2026 Luca Bonetti and Davide Martinelli · MIT
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: blue grey
+      accent: cyan
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: blue grey
+      accent: cyan
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - content.code.copy
+    - search.highlight
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Home: index.md
+  - Design: design.md
+  - Security:
+      - Threat model: security/threat-model.md
+  - Maintainers:
+      - Repository setup: maintainers/repo-setup.md

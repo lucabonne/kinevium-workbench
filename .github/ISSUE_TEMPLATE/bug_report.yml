@@ -1,0 +1,44 @@
+name: Bug report
+description: Something doesn't work as described
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: "For security problems, don't open an issue: use **Security → Report a vulnerability**."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: dropdown
+    id: distro
+    attributes:
+      label: ROS 2 distro
+      options: [Humble, Jazzy, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: arch
+    attributes:
+      label: Architecture
+      options: [x86-64, ARM64]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: KINEVIUM version or commit
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Remove any credentials or sensitive data first.
+      render: text

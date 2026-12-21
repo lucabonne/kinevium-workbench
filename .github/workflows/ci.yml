@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Python lint + types
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.10"
+      - name: Install dev tools
+        run: |
+          if [ -f uv.lock ]; then uv sync --group dev --locked; else uv sync --group dev; fi
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy core/kinevium_core/kinevium_core core/kinevium_agent/kinevium_agent
+
+  core:
+    name: core (${{ matrix.distro }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { distro: humble, os: ubuntu-22.04 }
+          - { distro: jazzy, os: ubuntu-24.04 }
+          - { distro: humble, os: ubuntu-22.04-arm }
+          - { distro: jazzy, os: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ros-tooling/setup-ros@v0.7
+        with:
+          required-ros-distributions: ${{ matrix.distro }}
+      - name: Agent apt dependencies
+        run: sudo apt-get update && sudo apt-get install -y python3-pytest python3-websockets python3-cryptography
+      - name: Build and test
+        shell: bash
+        run: |
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          colcon build --base-paths core
+          source install/setup.bash
+          colcon test --base-paths core --event-handlers console_direct+
+          colcon test-result --verbose
+
+  app:
+    name: app
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+      - run: pnpm check
+      - run: pnpm build
+
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [lint, core, app]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All required jobs passed
+        run: |
+          if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "A required job failed or was cancelled." && exit 1
+          fi

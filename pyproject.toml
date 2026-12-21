@@ -1,0 +1,38 @@
+# Repository-level Python tooling for development and CI.
+# The ROS packages themselves are ament_python packages under core/ (built with colcon).
+[project]
+name = "kinevium-workbench-dev"
+version = "0.0.0"
+description = "Development tooling for the KINEVIUM repository"
+requires-python = ">=3.10"
+
+[dependency-groups]
+dev = [
+  "ruff>=0.8",
+  "mypy>=1.13",
+  "pytest>=8",
+  "pydantic>=2.9",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+src = ["core/kinevium_core", "core/kinevium_agent"]
+extend-exclude = ["build", "install", "log", "app", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/test/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["core/kinevium_core/test", "core/kinevium_agent/test"]

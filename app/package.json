@@ -1,0 +1,47 @@
+{
+  "name": "kinevium",
+  "productName": "KINEVIUM",
+  "version": "0.0.0",
+  "description": "KINEVIUM — Open-source robotics workspace for ROS 2.",
+  "license": "MIT",
+  "author": "Luca Bonetti and Davide Martinelli",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.mjs",
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev": "concurrently -k -n vite,electron \"vite\" \"wait-on tcp:127.0.0.1:5173 && VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json && tsc --noEmit -p tsconfig.json",
+    "dist": "pnpm build && electron-builder --linux AppImage --x64 --arm64"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.0",
+    "@tsconfig/svelte": "^5.0.4",
+    "concurrently": "^9.0.0",
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.0",
+    "svelte": "^5.0.0",
+    "svelte-check": "^4.0.0",
+    "typescript": "^5.6.0",
+    "vite": "^6.0.0",
+    "wait-on": "^8.0.0"
+  },
+  "build": {
+    "appId": "io.github.lucabonne.kinevium",
+    "productName": "KINEVIUM",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "linux": {
+      "target": ["AppImage"],
+      "category": "Development",
+      "artifactName": "KINEVIUM-${version}-${arch}.AppImage"
+    }
+  }
+}

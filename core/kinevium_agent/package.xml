@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>kinevium_agent</name>
+  <version>0.0.0</version>
+  <description>KINEVIUM remote agent: authenticated (mTLS WebSocket) launch tracking, observation, sampling and recording on robots and other machines.</description>
+  <maintainer email="luca.bonne99@gmail.com">Luca Bonetti</maintainer>
+  <author>Luca Bonetti</author>
+  <author>Davide Martinelli</author>
+  <license>MIT</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <!-- apt only, never pip (design D30); accessed only through kinevium_agent.compat -->
+  <exec_depend>python3-websockets</exec_depend>
+  <exec_depend>python3-cryptography</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
