@@ -31,39 +31,16 @@ jobs:
         run: uv run --locked mypy core/kinevium_core/kinevium_core core/kinevium_agent/kinevium_agent
       - name: Validate benchmark definitions and frozen P0-15 inputs
         run: |
-          if [ -f tests/benchmark/test_reference_benchmarks.py ]; then
-            uv run --locked --group compat pytest tests/benchmark -q -rs
-          else
-            echo "Skipping tests/benchmark (not present yet)."
-          fi
+          test -f tests/benchmark/test_reference_benchmarks.py
+          uv run --locked --group compat pytest tests/benchmark -q -rs
       - name: Check hardened Git subprocess policy (D59)
-        run: |
-          if [ -f scripts/check_git_subprocess.py ]; then
-            uv run --locked python scripts/check_git_subprocess.py
-          else
-            echo "Skipping scripts/check_git_subprocess.py (not present yet)."
-          fi
+        run: uv run --locked python scripts/check_git_subprocess.py
       - name: Check agent apt-only import policy (D30)
-        run: |
-          if [ -f scripts/check_agent_imports.py ]; then
-            uv run --locked python scripts/check_agent_imports.py
-          else
-            echo "Skipping scripts/check_agent_imports.py (not present yet)."
-          fi
+        run: uv run --locked python scripts/check_agent_imports.py
       - name: Check protocol schema and TypeScript drift
-        run: |
-          if [ -f scripts/generate_protocol.py ]; then
-            uv run --locked python scripts/generate_protocol.py --check
-          else
-            echo "Skipping scripts/generate_protocol.py --check (not present yet)."
-          fi
+        run: uv run --locked python scripts/generate_protocol.py --check
       - name: Check KINEVIUM credential leak rules
-        run: |
-          if [ -f scripts/check_credential_leaks.py ]; then
-            uv run --locked python scripts/check_credential_leaks.py
-          else
-            echo "Skipping scripts/check_credential_leaks.py (not present yet)."
-          fi
+        run: uv run --locked python scripts/check_credential_leaks.py
 
   core:
     name: core (${{ matrix.distro }}, ${{ matrix.os }})
@@ -101,6 +78,53 @@ jobs:
           fi
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends "${apt_pkgs[@]}"
+      - name: Record Zenoh APT availability (D35, P0-11)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/compat-evidence"
+          /usr/bin/python3 - "${{ matrix.distro }}" \
+            "$RUNNER_TEMP/compat-evidence/zenoh-apt-${{ matrix.distro }}-${{ matrix.os }}.json" <<'EOF'
+          import json
+          import platform
+          import subprocess
+          import sys
+
+          distro, out = sys.argv[1], sys.argv[2]
+
+
+          def candidate(package):
+              policy = subprocess.run(
+                  ["apt-cache", "policy", package], capture_output=True, text=True, check=True
+              ).stdout
+              print(policy or f"{package}: unknown to apt")
+              for line in policy.splitlines():
+                  key, _, value = line.strip().partition(":")
+                  if key == "Candidate" and value.strip() != "(none)":
+                      return value.strip()
+              return "not_in_repo"
+
+
+          # Guard against reporting "not_in_repo" because the ROS repository is missing.
+          if candidate(f"ros-{distro}-ros-base") == "not_in_repo":
+              sys.exit(f"ROS apt repository for {distro} is not configured")
+          records = [
+              {
+                  "candidate": package,
+                  "distro": distro,
+                  "arch": platform.machine(),
+                  "candidate_version": candidate(package),
+              }
+              for package in (
+                  f"ros-{distro}-zenoh-bridge-ros2dds",
+                  f"ros-{distro}-rmw-zenoh-cpp",
+                  "zenoh-bridge-ros2dds",
+              )
+          ]
+          with open(out, "w", encoding="utf-8") as fh:
+              json.dump(records, fh, indent=2)
+          print(json.dumps(records, indent=2))
+          EOF
       - name: Allow bwrap user namespaces via scoped AppArmor profile (Ubuntu 24.04)
         shell: bash
         run: |
@@ -141,25 +165,55 @@ jobs:
           PATH="/usr/bin:/bin:/usr/sbin:/sbin:${PATH}" \
             colcon test --packages-select kinevium_agent --event-handlers console_direct+
           colcon test-result --verbose
-      - name: Build mixed_robot_ws fixture (if present)
+      - name: Record agent compat report (P0-08)
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset VIRTUAL_ENV
+          set +u
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          source install/setup.bash
+          set -u
+          mkdir -p "$RUNNER_TEMP/compat-evidence"
+          out="$RUNNER_TEMP/compat-evidence/agent-compat-report-${{ matrix.distro }}-${{ matrix.os }}.json"
+          PATH="/usr/bin:/bin:/usr/sbin:/sbin:${PATH}" \
+            install/kinevium_agent/lib/kinevium_agent/kinevium-agent compat-report --json | tee "$out"
+          /usr/bin/python3 -m json.tool "$out" > /dev/null
+      - name: Build mixed_robot_ws fixture
         id: fixture
         shell: bash
         run: |
           set -euo pipefail
-          if [ -d examples/mixed_robot_ws/src ] && \
-             [ -n "$(find examples/mixed_robot_ws/src -name package.xml -print -quit)" ]; then
-            set +u
-            source /opt/ros/${{ matrix.distro }}/setup.bash
-            set -u
-            colcon --log-base log_examples build \
-              --base-paths examples/mixed_robot_ws/src \
-              --build-base build_examples \
-              --install-base install_examples
-            echo "built=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Skipping examples/mixed_robot_ws/src (no package.xml files yet)."
-            echo "built=false" >> "$GITHUB_OUTPUT"
-          fi
+          test -n "$(find examples/mixed_robot_ws/src -name package.xml -print -quit)"
+          set +u
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          set -u
+          colcon --log-base log_examples build \
+            --base-paths examples/mixed_robot_ws/src \
+            --build-base build_examples \
+            --install-base install_examples
+          echo "built=true" >> "$GITHUB_OUTPUT"
+      - name: Observe mixed_robot_ws deliberate faults (P0-03)
+        id: observe
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/fixture-observations-${{ matrix.distro }}-${{ matrix.os }}.json"
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+          set +u
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          source install_examples/setup.bash
+          set -u
+          /usr/bin/python3 scripts/observe_fixture.py --output "$out"
+      - name: Upload fixture observation report
+        if: always() && steps.observe.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fixture-observations-${{ matrix.distro }}-${{ matrix.os }}
+          path: ${{ steps.observe.outputs.path }}
+          retention-days: 30
+          if-no-files-found: error
       - name: Build and test kinevium_core in --system-site-packages venv
         shell: bash
         run: |
@@ -197,33 +251,27 @@ jobs:
             PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
             PYTHONPATH="${PWD}/core/kinevium_core:${PYTHONPATH:-}" \
             .core-venv/bin/python -m pytest core/kinevium_core/test -v -rs
-      - name: Run compatibility probe (if present)
+      - name: Run compatibility probe
         id: probe
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f scripts/probe_compat.sh ]; then
-            set +u
-            source /opt/ros/${{ matrix.distro }}/setup.bash
-            if [ "${{ steps.fixture.outputs.built }}" = "true" ]; then
-              source install_examples/setup.bash
-            fi
-            set -u
-            out="$RUNNER_TEMP/compat-probe-${{ matrix.distro }}-${{ matrix.os }}.json"
-            bash scripts/probe_compat.sh > "$out"
-            /usr/bin/python3 -m json.tool "$out" > /dev/null
-            echo "generated=true" >> "$GITHUB_OUTPUT"
-            echo "path=$out" >> "$GITHUB_OUTPUT"
-          else
-            echo "Skipping scripts/probe_compat.sh (not present yet)."
-            echo "generated=false" >> "$GITHUB_OUTPUT"
+          set +u
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          if [ "${{ steps.fixture.outputs.built }}" = "true" ]; then
+            source install_examples/setup.bash
           fi
-      - name: Upload compatibility probe artifact
-        if: always() && steps.probe.outputs.generated == 'true'
+          set -u
+          mkdir -p "$RUNNER_TEMP/compat-evidence"
+          out="$RUNNER_TEMP/compat-evidence/compat-probe-${{ matrix.distro }}-${{ matrix.os }}.json"
+          bash scripts/probe_compat.sh > "$out"
+          /usr/bin/python3 -m json.tool "$out" > /dev/null
+      - name: Upload compatibility evidence artifact
+        if: always() && steps.probe.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: compat-probe-${{ matrix.distro }}-${{ matrix.os }}
-          path: ${{ steps.probe.outputs.path }}
+          path: ${{ runner.temp }}/compat-evidence/
           retention-days: 30
           if-no-files-found: error
 
@@ -253,17 +301,17 @@ jobs:
       - name: Install Python core runtime for app integration tests
         working-directory: .
         run: uv sync --group dev --locked
-      - name: Node tests (if present)
+      - name: Node tests
         shell: bash
         run: |
           set -euo pipefail
           shopt -s nullglob
           tests=(test/*.test.mjs)
-          if [ "${#tests[@]}" -gt 0 ]; then
-            node --test "${tests[@]}"
-          else
-            echo "Skipping Node tests (no app/test/*.test.mjs files yet)."
+          if [ "${#tests[@]}" -eq 0 ]; then
+            echo "::error::No app/test/*.test.mjs files found."
+            exit 1
           fi
+          node --test "${tests[@]}"
       - name: Electron launch test (headless)
         shell: bash
         run: |

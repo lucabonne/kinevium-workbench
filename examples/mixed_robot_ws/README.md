@@ -88,6 +88,12 @@ ROS_DOMAIN_ID=12 ros2 run mixed_robot_py camera_publisher
 python3 -m pytest core/kinevium_core/test/test_fixture_structure.py
 ```
 
+## Live fault observation
+
+With ROS and the built fixture sourced, `python3 scripts/observe_fixture.py` (run from the
+repository root; CI core jobs run it too) launches the fixture on localhost, checks every
+declared fault with the `ros2` CLI and writes `fixture-observations.json`.
+
 ## Seeded fixture manifest (P0-03, E03)
 
 `fixture_manifest.json` is a canonical, reproducible description of the fixture:

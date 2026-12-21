@@ -20,13 +20,15 @@ import hmac
 import json
 import struct
 import uuid
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Literal
 
 from pydantic import TypeAdapter, ValidationError
 
 from kinevium_core.model.schema import MODEL_SCHEMA_VERSION, SystemModel
+from kinevium_core.operations.journal import OperationJournal, OperationRecord
 from kinevium_core.protocol.messages import (
     MUTATING_COMMANDS,
     PROTOCOL_VERSION,
@@ -80,6 +82,10 @@ DEFAULT_CAPABILITIES: Final[tuple[str, ...]] = (
 DEFAULT_ALLOWED_ORIGINS: Final[frozenset[str]] = frozenset()
 
 _APP_MSG_ADAPTER: Final[TypeAdapter[AppToCoreMessage]] = TypeAdapter(AppToCoreMessage)
+
+
+#: Handler for one mutating command. Return the definite outcome; raising means unknown.
+CommandHandler = Callable[[AppToCoreMessage], Awaitable[Literal["succeeded", "failed"]]]
 
 
 class _WsProtocolError(Exception):
@@ -210,7 +216,21 @@ class CoreWsServer:
         allowed_origins: frozenset[str] = DEFAULT_ALLOWED_ORIGINS,
         auth_timeout: float = AUTH_TIMEOUT_SECONDS,
         max_frame_size: int = MAX_FRAME_SIZE,
+        command_handlers: Mapping[str, CommandHandler] | None = None,
+        operation_journal: OperationJournal | None = None,
     ) -> None:
+        """``command_handlers`` is a test-only injection point; production never passes it.
+
+        Phase 0 has no mutating command. A handler may only replace the response of a type in
+        ``MUTATING_COMMANDS``, and requires ``operation_journal``: the command's ``cmd_id`` is
+        its operation ID, and an ID already journalled is never executed again.
+        """
+        self._command_handlers = dict(command_handlers or {})
+        if not MUTATING_COMMANDS.issuperset(self._command_handlers):
+            raise ValueError("command_handlers may only handle MUTATING_COMMANDS")
+        if self._command_handlers and operation_journal is None:
+            raise ValueError("command_handlers require an operation_journal")
+        self._operation_journal = operation_journal
         self._token = validate_token_strength(token)
         self._host = validate_loopback_host(host)
         self._requested_port = port
@@ -634,6 +654,11 @@ class CoreWsServer:
             )
             return
 
+        handler = self._command_handlers.get(msg.msg_type)
+        if handler is not None and isinstance(msg, RequestAiTaskMessage):
+            await self._run_journalled_command(client, msg, handler)
+            return
+
         if not isinstance(msg, AuthMessage):
             self._command_dispatch_count += 1
 
@@ -667,6 +692,68 @@ class CoreWsServer:
                     recoverable=True,
                 ),
             )
+
+    async def _run_journalled_command(
+        self,
+        client: _ClientConnection,
+        msg: RequestAiTaskMessage,
+        handler: CommandHandler,
+    ) -> None:
+        journal = self._operation_journal
+        assert journal is not None  # noqa: S101 - enforced by __init__
+        operation_id = msg.cmd_id
+        digest = hashlib.sha256(msg.model_dump_json().encode("utf-8")).hexdigest()
+        record = journal.get(operation_id)
+        if record is not None:
+            await self._answer_from_journal(client, record, digest)
+            return
+        try:
+            journal.create(operation_id, {"msg_type": msg.msg_type, "request_sha256": digest})
+        except ValueError:
+            await self._send_message(
+                client,
+                ErrorMessage(code="invalid_message", message="Invalid operation ID"),
+            )
+            return
+        journal.transition(operation_id, "dispatched")
+        self._command_dispatch_count += 1
+        try:
+            outcome = await handler(msg)
+            record = journal.transition(operation_id, outcome)
+        except Exception:
+            record = journal.transition(operation_id, "unknown", reason="handler_error")
+        except BaseException:
+            journal.transition(operation_id, "unknown", reason="interrupted")
+            raise
+        await self._answer_from_journal(client, record, digest)
+
+    async def _answer_from_journal(
+        self,
+        client: _ClientConnection,
+        record: OperationRecord,
+        digest: str,
+    ) -> None:
+        operation_id = record.operation_id
+        reply: CoreToAppMessage
+        if record.binding.get("request_sha256") != digest:
+            reply = ErrorMessage(
+                code="operation_id_conflict",
+                message="Operation ID was already used for a different command",
+                cmd_id=operation_id,
+            )
+        elif record.state in ("succeeded", "failed"):
+            reply = AckMessage(
+                cmd_id=operation_id,
+                operation_id=operation_id,
+                status="ok" if record.state == "succeeded" else "error",
+            )
+        else:
+            reply = ErrorMessage(
+                code="operation_outcome_unknown",
+                message="Operation outcome is not confirmed; it will not be repeated",
+                cmd_id=operation_id,
+            )
+        await self._send_message(client, reply)
 
     async def _handle_client(
         self,

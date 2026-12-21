@@ -17,6 +17,7 @@ launch evaluation under ``bwrap``. It
 from __future__ import annotations
 
 import dataclasses
+import os
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -106,9 +107,15 @@ class WorkspaceSecurity:
         single-use approval bound to ``command`` and ``granted_paths`` is consumed
         first, and every mounted path must be covered by a live ``FileGrantBroker``
         read grant (default deny).
+
+        The approval binds the *resolved* target of every input, so the requester
+        must record ``os.path.realpath`` values in ``granted_paths``. Repointing a
+        symlinked input after approval is refused, and only those targets are mounted.
         """
         assert_operation_allowed(self.trust_state, LAUNCH_EVAL_ACTION)
 
+        # Resolve once: grant check, approval hash and mounts all use the same targets.
+        resolved_paths = [Path(os.path.realpath(path)) for path in granted_paths]
         roots: list[Path] = []
         for path in granted_paths:
             decision = self._grants.check_access(client_id, path, "read")
@@ -131,7 +138,7 @@ class WorkspaceSecurity:
             revision=revision,
             args={
                 "command": list(command),
-                "granted_paths": sorted(str(p) for p in granted_paths),
+                "granted_paths": sorted(str(p) for p in resolved_paths),
             },
         )
         # Trust may have been revoked while consuming; never execute on a stale decision.
@@ -140,7 +147,7 @@ class WorkspaceSecurity:
         base = policy_template or SandboxPolicy()
         policy = dataclasses.replace(
             base,
-            granted_ro_paths=tuple(Path(p) for p in granted_paths),
+            granted_ro_paths=tuple(resolved_paths),
             allowed_roots=tuple(dict.fromkeys(roots)),
         )
         return run_sandboxed(policy, command, bwrap_bin=bwrap_bin)

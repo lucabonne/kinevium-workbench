@@ -22,6 +22,11 @@ from kinevium_core.security.approvals import (
     compute_operation_hash,
     effective_policy,
 )
+from kinevium_core.security.derived import (
+    DerivedAccessError,
+    DerivedChannel,
+    DerivedStore,
+)
 from kinevium_core.security.exclusions import (
     ALL_CHANNELS,
     DEFAULT_DENY_PATH_GLOBS,
@@ -75,6 +80,9 @@ __all__ = [
     "ApprovalStatus",
     "ChannelRules",
     "ConnectionKind",
+    "DerivedAccessError",
+    "DerivedChannel",
+    "DerivedStore",
     "EffectivePolicy",
     "EnvironmentKind",
     "ExclusionPolicy",

@@ -6,6 +6,10 @@ Design notes (see ``docs/design.md`` §5.1.2, §5.4, §17.2, D33):
 - Uses ``--unshare-all`` (without ``--share-net``), ``--die-with-parent``,
   ``--new-session``, ``--clearenv``, ``--dev /dev``, ``--proc /proc``, and a
   private ``--tmpfs /tmp`` (sized with ``--size`` when supported by host ``bwrap``).
+- Remounts ``/`` and ``/dev`` (including ``/dev/shm``) read-only, so ``/tmp`` is the
+  only writable scratch. ``/dev`` holds just what ``bwrap --dev`` creates: ``null``,
+  ``zero``, ``full``, ``random``, ``urandom``, ``tty``, ``pts``/``ptmx``, ``shm`` and
+  the ``fd``/``std*``/``core`` symlinks into ``/proc``.
 - Fails closed with :class:`SandboxUnavailableError` whenever ``bwrap`` is missing
   or namespace isolation cannot be verified. Never falls back to unsandboxed execution.
 - Validates a ``(path, st_dev, st_ino)`` snapshot right before spawning ``bwrap``.
@@ -600,6 +604,9 @@ def build_bwrap_argv(
         granted_str = str(granted_path)
         argv.extend(["--ro-bind", granted_str, granted_str])
 
+    # bwrap's root and /dev are writable tmpfs mounts with no size limit. Seal both
+    # (non-recursive, after all mounts exist) so bounded /tmp is the only scratch.
+    argv.extend(["--remount-ro", "/dev", "--remount-ro", "/"])
     argv.extend(["--chdir", str(chdir_target)])
     for key, value in validated_env:
         argv.extend(["--setenv", key, value])

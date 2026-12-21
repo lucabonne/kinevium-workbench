@@ -339,6 +339,36 @@ def test_rosbags_idl_and_edge_cases() -> None:
 
 
 @pytest.mark.skipif(not _rosbags_available(), reason="rosbags not installed in this environment")
+def test_rosbags_limitation_fallbacks() -> None:
+    """P0-10: pin the recorded fallback for the two known rosbags limitations.
+
+    Bounded sequences: rosbags does not enforce the upper bound, so an over-length
+    recorded sequence decodes with every recorded element (shown as recorded, never
+    truncated or silently dropped). Default values: CDR carries every field, so a
+    recorded value always wins and the ignored ``.msg`` default cannot change a
+    decoded message.
+    """
+    decoder = RosbagsDecoder(distro="jazzy")
+    decoder.register_msg(
+        "limit_pkg/msg/Limits",
+        "float32[<=4] bounded\nint32 count 5\n",
+    )
+    over_bound = {"bounded": [1.0, 2.0, 3.0, 4.0, 5.0], "count": 7}
+    raw = decoder.encode("limit_pkg/msg/Limits", over_bound)
+    decoded = decoder.decode("limit_pkg/msg/Limits", raw)
+    assert decoded.status == "decoded"
+    assert decoded.fields["bounded"] == [1.0, 2.0, 3.0, 4.0, 5.0]
+    assert decoded.fields["count"] == 7
+
+    zero = decoder.decode(
+        "limit_pkg/msg/Limits",
+        decoder.encode("limit_pkg/msg/Limits", {"bounded": [], "count": 0}),
+    )
+    assert zero.status == "decoded"
+    assert zero.fields["count"] == 0  # the recorded 0, not the .msg default 5
+
+
+@pytest.mark.skipif(not _rosbags_available(), reason="rosbags not installed in this environment")
 def test_rosbags_preview_rate_benchmark() -> None:
     decoder = RosbagsDecoder(distro="jazzy")
     decoder.register_interface_dir("mixed_robot_interfaces", INTERFACES_DIR)

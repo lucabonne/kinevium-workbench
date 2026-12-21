@@ -11,12 +11,14 @@ import struct
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
+from kinevium_core.operations import OperationJournal
 from kinevium_core.protocol.messages import (
     PROTOCOL_VERSION,
+    AppToCoreMessage,
     DeltaMessage,
     HelloMessage,
     SnapshotMessage,
@@ -701,12 +703,69 @@ def test_read_only_mode_still_requires_valid_auth_and_never_relaxes_it() -> None
     asyncio.run(scenario())
 
 
-def test_core_restart_never_replays_pre_restart_commands() -> None:
-    """P0-13 / D70: a restarted core sees zero dispatches; the old stream id is never reused."""
+class _MutatingProbe:
+    """Test-only mutating handler: counts executions; optionally never returns."""
+
+    def __init__(self, *, hang: bool = False) -> None:
+        self.executions = 0
+        self.hang = hang
+        self.started = asyncio.Event()
+
+    async def __call__(self, msg: AppToCoreMessage) -> Literal["succeeded", "failed"]:
+        self.executions += 1
+        self.started.set()
+        if self.hang:
+            await asyncio.Event().wait()
+        return "succeeded"
+
+
+def _mutating_server(
+    token: str, probe: _MutatingProbe, journal_dir: Path
+) -> tuple[CoreWsServer, OperationJournal]:
+    journal = OperationJournal(journal_dir)
+    server = CoreWsServer(
+        token=token,
+        command_handlers={"request_ai_task": probe},
+        operation_journal=journal,
+    )
+    return server, journal
+
+
+def _mutating_command(operation_id: str, source_id: str = "src-lidar-driver") -> dict[str, Any]:
+    return {
+        "msg_type": "request_ai_task",
+        "cmd_id": operation_id,
+        "request_kind": "explain",
+        "source_id": source_id,
+    }
+
+
+async def _authed_full(host: str, port: int, token: str) -> tuple[_WsTestClient, SnapshotMessage]:
+    client = await _WsTestClient.connect(host, port)
+    await client.send_json(
+        {"msg_type": "auth", "token": token, "client_protocol_version": PROTOCOL_VERSION}
+    )
+    await client.recv_json()  # hello
+    return client, SnapshotMessage.model_validate(await client.recv_json())
+
+
+async def _assert_answered_from_journal(client: _WsTestClient, operation_id: str) -> None:
+    await client.send_json(_mutating_command(operation_id))
+    reply = await client.recv_json()
+    assert (reply["msg_type"], reply["operation_id"], reply["status"]) == (
+        "ack",
+        operation_id,
+        "ok",
+    )
+
+
+def test_core_restart_never_replays_pre_restart_commands(tmp_path: Path) -> None:
+    """P0-13 / D70: a restarted core replays nothing and never re-executes an operation ID."""
 
     async def scenario() -> None:
         token = secrets.token_urlsafe(24)
-        first = CoreWsServer(token=token)
+        probe = _MutatingProbe()
+        first, journal = _mutating_server(token, probe, tmp_path)
         host, port = await first.start()
         client = await _WsTestClient.connect(host, port)
         await client.send_json(
@@ -714,47 +773,171 @@ def test_core_restart_never_replays_pre_restart_commands() -> None:
         )
         await client.recv_json()
         snap_before = SnapshotMessage.model_validate(await client.recv_json())
-        await client.send_json(
-            {
-                "msg_type": "request_ai_task",
-                "cmd_id": "mutating-1",
-                "request_kind": "explain",
-                "source_id": "src-lidar-driver",
-            }
-        )
-        assert (await client.recv_json())["code"] == "capability_unavailable"
-        assert first.command_dispatch_count == 1
+        await _assert_answered_from_journal(client, "mutating-1")
+        assert first.command_dispatch_count == probe.executions == 1
 
         # Kill the core mid-session; the client keeps its stale view and unknown outcome.
         await first.stop()
+        journal.close()
         await client.close()
 
-        second = CoreWsServer(token=token)  # restarted process: fresh counters, fresh streams
+        # Restarted process: fresh counters and streams, same journal on disk.
+        second, journal2 = _mutating_server(token, probe, tmp_path)
         host2, port2 = await second.start()
         try:
-            client2 = await _WsTestClient.connect(host2, port2)
+            client2, snap_after = await _authed_full(host2, port2, token)
             try:
-                await client2.send_json({"msg_type": "auth", "token": token})
-                await client2.recv_json()
-                snap_after = SnapshotMessage.model_validate(await client2.recv_json())
                 assert snap_after.stream_id != snap_before.stream_id
                 with pytest.raises(asyncio.TimeoutError):
                     await client2.recv_json(timeout=0.3)  # nothing replayed or pushed
+                assert second.command_dispatch_count == 0
+                assert probe.executions == 1
+                await _assert_answered_from_journal(client2, "mutating-1")
+                assert second.command_dispatch_count == 0
+                assert probe.executions == 1
+            finally:
+                await client2.close()
+        finally:
+            await second.stop()
+            journal2.close()
+
+    asyncio.run(scenario())
+
+
+def test_core_killed_mid_command_reports_unknown_and_never_reexecutes(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        token = secrets.token_urlsafe(24)
+        probe = _MutatingProbe(hang=True)
+        first, journal = _mutating_server(token, probe, tmp_path)
+        host, port = await first.start()
+        client, _ = await _authed_full(host, port, token)
+        await client.send_json(_mutating_command("mutating-2"))
+        await asyncio.wait_for(probe.started.wait(), timeout=3.0)
+        assert first.command_dispatch_count == 1
+        await first.stop()
+        journal.close()
+        await client.close()
+
+        second, journal2 = _mutating_server(token, probe, tmp_path)
+        host, port = await second.start()
+        try:
+            client2, _ = await _authed_full(host, port, token)
+            try:
+                record = journal2.get("mutating-2")
+                assert record is not None and record.state == "unknown"
+                await client2.send_json(_mutating_command("mutating-2"))
+                err = await client2.recv_json()
+                assert err["code"] == "operation_outcome_unknown"
+                await client2.send_json(_mutating_command("mutating-2", "src-other"))
+                err = await client2.recv_json()
+                assert err["code"] == "operation_id_conflict"
+                assert probe.executions == 1
                 assert second.command_dispatch_count == 0
             finally:
                 await client2.close()
         finally:
             await second.stop()
+            journal2.close()
 
     asyncio.run(scenario())
 
 
-def test_e02_bad_token_then_two_revisions_duplicate_gap_late_stream_one_replacement() -> None:
+def test_d70_regression_4_duplicate_gap_old_stream_never_runs_mutation_twice(
+    tmp_path: Path,
+) -> None:
+    """§17.2 regression scenario 4, with a mutation actually in flight across the gap."""
+
+    async def scenario() -> None:
+        token = secrets.token_urlsafe(24)
+        probe = _MutatingProbe()
+        server, journal = _mutating_server(token, probe, tmp_path)
+        host, port = await server.start()
+        try:
+            tracker = StreamTracker()
+            c1, snap1 = await _authed_full(host, port, token)
+            tracker.apply_snapshot(snap1)
+            await server.push_synthetic_delta()
+            live = DeltaMessage.model_validate(await c1.recv_json())
+            assert tracker.apply_delta(live) == "applied"
+
+            # The command is sent; the link is abandoned before the ack is read.
+            await c1.send_json(_mutating_command("mutating-3"))
+            await asyncio.wait_for(probe.started.wait(), timeout=3.0)
+            await c1.close()
+            assert server.command_dispatch_count == probe.executions == 1
+
+            assert tracker.apply_delta(live) == "ignored_duplicate"
+            gap = live.model_copy(update={"prev_seq": live.seq + 1, "seq": live.seq + 2})
+            assert tracker.apply_delta(gap) == "resync_required"
+
+            c2, snap2 = await _authed_full(host, port, token)
+            try:
+                tracker.apply_snapshot(snap2)
+                delayed = live.model_copy(update={"seq": live.seq + 1, "prev_seq": live.seq})
+                assert tracker.apply_delta(delayed) == "ignored_old_stream"
+                assert tracker.model == server.model
+                assert probe.executions == server.command_dispatch_count == 1
+                await _assert_answered_from_journal(c2, "mutating-3")
+                assert probe.executions == server.command_dispatch_count == 1
+            finally:
+                await c2.close()
+        finally:
+            await server.stop()
+            journal.close()
+
+    asyncio.run(scenario())
+
+
+def test_command_handler_injection_is_restricted_and_unused_in_production(
+    tmp_path: Path,
+) -> None:
+    token = secrets.token_urlsafe(24)
+    probe = _MutatingProbe()
+    with pytest.raises(ValueError, match="operation_journal"):
+        CoreWsServer(token=token, command_handlers={"request_ai_task": probe})
+    journal = OperationJournal(tmp_path)
+    with pytest.raises(ValueError, match="MUTATING_COMMANDS"):
+        CoreWsServer(token=token, command_handlers={"ping": probe}, operation_journal=journal)
+
+    async def scenario() -> None:
+        server = CoreWsServer(
+            token=token,
+            command_handlers={"request_ai_task": probe},
+            operation_journal=journal,
+        )
+        host, port = await server.start()
+        try:
+            client = await _WsTestClient.connect(host, port)
+            try:
+                await client.send_json({"msg_type": "auth", "token": token})  # read-only
+                await client.recv_json()
+                await client.recv_json()
+                await client.send_json(_mutating_command("mutating-ro"))
+                assert (await client.recv_json())["code"] == "read_only_mode"
+                assert probe.executions == 0
+                assert journal.records() == []
+            finally:
+                await client.close()
+        finally:
+            await server.stop()
+
+    asyncio.run(scenario())
+    journal.close()
+
+    for source in (CORE_ROOT / "kinevium_core").rglob("*.py"):
+        if source.name != "ws_server.py":
+            assert "command_handlers" not in source.read_text(encoding="utf-8"), source
+
+
+def test_e02_bad_token_then_two_revisions_duplicate_gap_late_stream_one_replacement(
+    tmp_path: Path,
+) -> None:
     """E02: bad credential, two revisions, duplicate + gap + late old-stream, one replacement."""
 
     async def scenario() -> None:
         token = secrets.token_urlsafe(24)
-        server = CoreWsServer(token=token)
+        probe = _MutatingProbe()
+        server, journal = _mutating_server(token, probe, tmp_path)
         host, port = await server.start()
         try:
             bad = await _WsTestClient.connect(host, port)
@@ -767,7 +950,13 @@ def test_e02_bad_token_then_two_revisions_duplicate_gap_late_stream_one_replacem
             tracker = StreamTracker()
             c1 = await _WsTestClient.connect(host, port)
             try:
-                await c1.send_json({"msg_type": "auth", "token": token})
+                await c1.send_json(
+                    {
+                        "msg_type": "auth",
+                        "token": token,
+                        "client_protocol_version": PROTOCOL_VERSION,
+                    }
+                )
                 await c1.recv_json()
                 snap1 = SnapshotMessage.model_validate(await c1.recv_json())
                 tracker.apply_snapshot(snap1)
@@ -779,6 +968,8 @@ def test_e02_bad_token_then_two_revisions_duplicate_gap_late_stream_one_replacem
                 }
                 assert revisions_of_lidar == {"rev-v1", "rev-v2"}
                 ids_before = _entity_ids(tracker.model)
+                await _assert_answered_from_journal(c1, "mutating-e02")
+                assert server.command_dispatch_count == probe.executions == 1
 
                 delta = await server.push_synthetic_delta()
                 live = DeltaMessage.model_validate(await c1.recv_json())
@@ -802,7 +993,13 @@ def test_e02_bad_token_then_two_revisions_duplicate_gap_late_stream_one_replacem
 
             c2 = await _WsTestClient.connect(host, port)
             try:
-                await c2.send_json({"msg_type": "auth", "token": token})
+                await c2.send_json(
+                    {
+                        "msg_type": "auth",
+                        "token": token,
+                        "client_protocol_version": PROTOCOL_VERSION,
+                    }
+                )
                 await c2.recv_json()
                 snap2 = SnapshotMessage.model_validate(await c2.recv_json())
                 assert snap2.stream_id != snap1.stream_id
@@ -822,10 +1019,14 @@ def test_e02_bad_token_then_two_revisions_duplicate_gap_late_stream_one_replacem
                     for s in tracker.model.sources.values()
                     if s.source_id == "src-lidar-driver"
                 } == {"rev-v1", "rev-v2"}
-                assert server.command_dispatch_count == dispatched_before == 0
+                assert server.command_dispatch_count == dispatched_before == 1
+                assert probe.executions == 1
+                await _assert_answered_from_journal(c2, "mutating-e02")
+                assert server.command_dispatch_count == probe.executions == 1
             finally:
                 await c2.close()
         finally:
             await server.stop()
+            journal.close()
 
     asyncio.run(scenario())

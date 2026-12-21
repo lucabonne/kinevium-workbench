@@ -106,6 +106,7 @@ class FileGrantBroker:
         self._clock = clock or _utc_now
         self._reject_hardlinks = reject_hardlinks
         self._grants: dict[str, FileGrant] = {}
+        self._change_callbacks: list[Callable[[], object]] = []
 
     @property
     def checkout_id(self) -> str:
@@ -114,6 +115,19 @@ class FileGrantBroker:
     @property
     def exclusion_policy(self) -> ExclusionPolicy:
         return self._exclusion_policy
+
+    def register_change_callback(self, callback: Callable[[], object]) -> None:
+        """Register a callback invoked after access narrows (revocation or new policy)."""
+        self._change_callbacks.append(callback)
+
+    def _notify_changed(self) -> None:
+        for callback in list(self._change_callbacks):
+            callback()
+
+    def set_exclusion_policy(self, exclusion_policy: ExclusionPolicy) -> None:
+        """Replace the exclusion policy; later checks and subscribers see it at once."""
+        self._exclusion_policy = exclusion_policy
+        self._notify_changed()
 
     def grant(
         self,
@@ -213,6 +227,7 @@ class FileGrantBroker:
             return False
         if not grant.revoked:
             self._grants[grant_id] = grant.model_copy(update={"revoked": True})
+            self._notify_changed()
         return True
 
     def revoke_for_checkout(self, checkout_id: str) -> int:
@@ -222,6 +237,8 @@ class FileGrantBroker:
             if grant.checkout_id == checkout_id and not grant.revoked:
                 self._grants[grant_id] = grant.model_copy(update={"revoked": True})
                 revoked_count += 1
+        if revoked_count:
+            self._notify_changed()
         return revoked_count
 
     def _mode_permitted(self, grant: FileGrant, requested_mode: GrantMode) -> bool:
