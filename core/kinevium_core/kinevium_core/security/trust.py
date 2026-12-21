@@ -35,6 +35,12 @@ UNTRUSTED_ALLOWED_OPERATIONS: frozenset[str] = frozenset(
     }
 )
 
+# Per §5.1.1 plain "Trusted" lets the user *explicitly request* scoped build/test, approved
+# launch evaluation and, once trusted, "normal Git behaviour (including the user's own hooks)
+# ... to explicitly requested operations only"; "Trusted with integrations" adds only opted-in
+# MCP clients. This gate is therefore a trust-level check, not consent: nothing runs
+# automatically. Callers must still obtain explicit per-operation approval (see
+# ``kinevium_core.security.workspace.WorkspaceSecurity.run_launch_eval``).
 TRUSTED_ALLOWED_OPERATIONS: frozenset[str] = UNTRUSTED_ALLOWED_OPERATIONS | frozenset(
     {
         "build",

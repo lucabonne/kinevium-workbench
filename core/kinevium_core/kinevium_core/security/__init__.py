@@ -58,6 +58,7 @@ from kinevium_core.security.trust import (
     assert_operation_allowed,
     derive_checkout_id,
 )
+from kinevium_core.security.workspace import WorkspaceAccessError, WorkspaceSecurity
 
 __all__ = [
     "ALL_CHANNELS",
@@ -92,7 +93,9 @@ __all__ = [
     "TrustRecord",
     "TrustState",
     "TrustViolationError",
+    "WorkspaceAccessError",
     "WorkspaceBusyError",
+    "WorkspaceSecurity",
     "WorkspaceWriterLock",
     "assert_operation_allowed",
     "compute_operation_hash",
