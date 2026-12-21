@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>mixed_robot_cpp</name>
+  <version>0.1.0</version>
+  <description>C++ rclcpp, component, and lifecycle nodes for the mixed_robot_ws fixture.</description>
+  <maintainer email="luca.bonne99@gmail.com">Luca Bonetti</maintainer>
+  <author>Luca Bonetti</author>
+  <author>Davide Martinelli</author>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>mixed_robot_interfaces</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_components</depend>
+  <depend>rclcpp_lifecycle</depend>
+  <depend>std_msgs</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

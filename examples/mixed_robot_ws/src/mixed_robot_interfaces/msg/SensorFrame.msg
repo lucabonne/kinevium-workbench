@@ -1,0 +1,9 @@
+std_msgs/Header header
+uint32 seq_id
+string sensor_name
+uint8 STATUS_OK=0
+uint8 STATUS_DEGRADED=1
+uint8 status
+bool valid
+float32[4] calibration
+float64[] measurements

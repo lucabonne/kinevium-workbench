@@ -1,0 +1,7 @@
+string track_id
+float32 max_speed
+---
+bool success
+string summary
+---
+float32 progress
