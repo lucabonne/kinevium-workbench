@@ -13,11 +13,11 @@ Items marked **Owner action** need the repository owner (Luca Bonetti, `lucabonn
 | Collaborator `DottorBooom` with write access | Check in Settings → Collaborators | **Owner action** |
 | Squash-only merges, PR title as commit message (section 3) | Check in repository settings | **Owner action** |
 | Install the DCO GitHub App (https://github.com/apps/dco/installations/new) | Done (21 Dec 2026, reported by the owner); the `DCO` check reports on new pushes | **Owner action** |
-| Apply `.github/rulesets/main.json` (section 4), after the DCO App is installed and the required checks exist on `main` | Pending | **Owner action** |
-| PR checks: `ci-ok`, `DCO`, `Validate PR title`, `security-ok` | Workflows in repository; required once the ruleset is applied | Maintainers |
+| Apply `.github/rulesets/main.json` (section 4), after the DCO App is installed and the required checks exist on `main` | Done: ruleset 30155399 `Protect main` is active; required checks verified against the file on 21 Dec 2026 | **Owner action** |
+| PR checks: `ci-ok`, `DCO`, `Validate PR title`, `security-ok` | Required by the live ruleset (verified 21 Dec 2026) | Maintainers |
 | Create the `KINEVIUM` Projects v2 board | Pending | **Owner action** |
 | Phase milestones `Phase 0` to `Phase 8`, labels and Phase 0 issues (`scripts/create_issues.sh`) | Check that they exist | Maintainers (milestones need write access) |
-| Verify the rules with a **throwaway PR in a test repository** (unsigned commit is blocked, bad title is blocked, failing check blocks merge, force-push and deletion are refused) | Check detection done; see the [E01 evidence record](evidence/p0-04-e01.md). GitHub enforcement (merge blocked, force-push and deletion refused) is still to confirm on this repository after the ruleset is applied | Maintainers; ruleset is an **owner action** |
+| Verify the rules with a **throwaway PR in a test repository** (unsigned commit is blocked, bad title is blocked, failing check blocks merge, force-push and deletion are refused) | Check detection done; see the [E01 evidence record](evidence/p0-04-e01.md). GitHub enforcement (merge blocked, force-push and deletion refused) is still to confirm on this repository | Maintainers; ruleset is an **owner action** |
 | Name check (§18.1) | Pending; see the [name check record](name-check.md). The repository is already public, so this is the immediate priority | Maintainers |
 
 ## 1. Name check

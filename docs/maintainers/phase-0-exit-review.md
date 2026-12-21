@@ -33,7 +33,7 @@ A status is `Passed` only where a completed CI run can be cited. All 13 original
 | P0-07 | bwrap file grants | [#10](https://github.com/lucabonne/kinevium-workbench/issues/10) | Untested | [P0-07](evidence/p0-07-e05.md) | Directory grant passed; single-file grant and marker launch await the PR #34 run |
 | P0-08 | Ubuntu library differences | [#13](https://github.com/lucabonne/kinevium-workbench/issues/13) | Passed | [P0-08](evidence/p0-08-e06.md) | `serve` is a stub |
 | P0-09 | Interactive pairing | [#11](https://github.com/lucabonne/kinevium-workbench/issues/11) | Passed | [P0-09](evidence/p0-09-e06.md) | journald not checked |
-| P0-10 | rosbags | [#14](https://github.com/lucabonne/kinevium-workbench/issues/14) | Failed | [P0-10](evidence/p0-10-e07.md) | Two exceptions have no recorded fallback |
+| P0-10 | rosbags | [#14](https://github.com/lucabonne/kinevium-workbench/issues/14) | Untested | [P0-10](evidence/p0-10-e07.md) | Fallbacks now recorded and tested (dd306d2); CI run pending |
 | P0-11 | Storage and network options | [#15](https://github.com/lucabonne/kinevium-workbench/issues/15) | Untested | [P0-11](evidence/p0-11-e07.md) | MCAP passed; Zenoh availability awaits the PR #34 run |
 | P0-12 | Desktop secrets | [#17](https://github.com/lucabonne/kinevium-workbench/issues/17) | Blocked | [P0-12](evidence/p0-12-e04.md) | Real keyring needs owner hardware |
 | P0-13 | App and core connection | [#3](https://github.com/lucabonne/kinevium-workbench/issues/3) | Passed | [P0-13](evidence/p0-13-e02.md) | Real-mutation no-repeat awaits the PR #34 run; app gap KL-10 |
@@ -102,7 +102,7 @@ Other limitations are in [Known limitations](known-limitations.md).
 ## Blockers
 
 1. PR #34 is not merged and its CI run is not recorded.
-2. P0-10: record the missing decoder fallbacks.
+2. P0-10: confirm the new decoder-fallback test passes in CI and a reviewer accepts the fallbacks.
 3. P0-12: real keyring test on owner hardware.
 4. P0-15: reference-hardware benchmark.
 5. No reviewer sign-off on any record or review.
