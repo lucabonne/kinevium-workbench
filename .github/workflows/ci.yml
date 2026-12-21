@@ -27,6 +27,8 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy core/kinevium_core/kinevium_core core/kinevium_agent/kinevium_agent
+      - name: Validate benchmark definitions
+        run: uv run pytest tests/benchmark -q
 
   core:
     name: core (${{ matrix.distro }}, ${{ matrix.os }})
