@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from kinevium_core.protocol.messages import (
     MODEL_SCHEMA_VERSION,
+    MUTATING_COMMANDS,
     PROTOCOL_VERSION,
     AckMessage,
     AppToCoreMessage,
     AuthMessage,
+    CompatMode,
     CoreToAppMessage,
     DeltaApplyResult,
     DeltaMessage,
@@ -21,14 +23,17 @@ from kinevium_core.protocol.messages import (
     SelectScopeMessage,
     SnapshotMessage,
     StreamTracker,
+    negotiate_compat_mode,
 )
 
 __all__ = [
     "MODEL_SCHEMA_VERSION",
+    "MUTATING_COMMANDS",
     "PROTOCOL_VERSION",
     "AckMessage",
     "AppToCoreMessage",
     "AuthMessage",
+    "CompatMode",
     "CoreToAppMessage",
     "DeltaApplyResult",
     "DeltaMessage",
@@ -42,4 +47,5 @@ __all__ = [
     "SelectScopeMessage",
     "SnapshotMessage",
     "StreamTracker",
+    "negotiate_compat_mode",
 ]

@@ -23,6 +23,7 @@ export interface Association {
 }
 
 export interface AuthMessage {
+  client_protocol_version?: string | null;
   msg_type: 'auth';
   token: string;
 }
@@ -132,6 +133,7 @@ export interface ExecutionEnvironment {
 }
 
 export interface HelloMessage {
+  compat_mode?: 'full' | 'read_only';
   contexts?: string[];
   mode?: string;
   msg_type: 'hello';

@@ -29,6 +29,34 @@ from kinevium_core.model.schema import (
 
 PROTOCOL_VERSION: Final[str] = "1.0"
 
+CompatMode = Literal["full", "read_only"]
+
+#: Commands refused by the core (and disabled by the app) in ``read_only`` compat mode.
+#: Anything not listed here belongs to the read-only compatible subset: ``auth``, ``ping``,
+#: ``request_snapshot`` and ``select_scope`` plus all core -> app messages (hello, snapshot,
+#: delta, ack, error). New mutating commands MUST be added to this set (design §12, D46, D70).
+MUTATING_COMMANDS: Final[frozenset[str]] = frozenset({"request_ai_task"})
+
+
+def negotiate_compat_mode(core_version: str, peer_version: str | None) -> CompatMode | None:
+    """Negotiate the connection mode between two ``MAJOR.MINOR`` protocol versions.
+
+    - Same major and same minor: ``"full"``.
+    - Same major, different minor (or peer version unknown): ``"read_only"``, i.e. the
+      documented compatible subset in which mutating commands are disabled.
+    - Different major, or a malformed version: ``None`` (the connection must be refused).
+    """
+    if peer_version is None:
+        return "read_only"
+    core_parts = core_version.split(".")
+    peer_parts = peer_version.split(".")
+    if len(peer_parts) < 2 or not all(p.isdigit() for p in peer_parts):
+        return None
+    if peer_parts[0] != core_parts[0]:
+        return None
+    return "full" if peer_parts[1] == core_parts[1] else "read_only"
+
+
 DeltaOpKind = Literal["set", "remove"]
 DeltaApplyResult = Literal[
     "applied",
@@ -73,6 +101,7 @@ class HelloMessage(BaseModel):
     contexts: list[str] = Field(default_factory=list)
     mode: str = "offline"
     permissions: list[str] = Field(default_factory=list)
+    compat_mode: CompatMode = "full"
 
 
 class SnapshotMessage(BaseModel):
@@ -140,6 +169,7 @@ class AuthMessage(BaseModel):
 
     msg_type: Literal["auth"] = "auth"
     token: str
+    client_protocol_version: str | None = None
 
 
 class RequestSnapshotMessage(BaseModel):
@@ -312,7 +342,10 @@ class StreamTracker:
 
 __all__ = [
     "MODEL_SCHEMA_VERSION",
+    "MUTATING_COMMANDS",
     "PROTOCOL_VERSION",
+    "CompatMode",
+    "negotiate_compat_mode",
     "AckMessage",
     "AppToCoreMessage",
     "AuthMessage",

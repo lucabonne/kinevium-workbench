@@ -21,6 +21,7 @@ from kinevium_core.protocol.messages import (
     HelloMessage,
     SnapshotMessage,
     StreamTracker,
+    negotiate_compat_mode,
 )
 from kinevium_core.server import (
     CLOSE_AUTH_FAILED,
@@ -32,6 +33,7 @@ from kinevium_core.server import (
 from kinevium_core.server.ws_server import (
     CLOSE_MESSAGE_TOO_BIG,
     CLOSE_PROTOCOL_ERROR,
+    CLOSE_PROTOCOL_INCOMPATIBLE,
     _encode_ws_frame,
 )
 
@@ -209,6 +211,126 @@ def test_valid_auth_hello_snapshot_and_delta() -> None:
             finally:
                 await client.close()
         finally:
+            await server.stop()
+
+    asyncio.run(scenario())
+
+
+def test_negotiate_compat_mode_matrix() -> None:
+    assert negotiate_compat_mode("1.0", "1.0") == "full"
+    assert negotiate_compat_mode("1.0", "1.3") == "read_only"
+    assert negotiate_compat_mode("1.2", "1.0") == "read_only"
+    assert negotiate_compat_mode("1.0", None) == "read_only"
+    assert negotiate_compat_mode("1.0", "2.0") is None
+    assert negotiate_compat_mode("1.0", "garbage") is None
+    assert negotiate_compat_mode("1.0", "1") is None
+
+
+async def _auth_with_version(token: str, version: str | None) -> tuple[Any, ...]:
+    server = CoreWsServer(token=token)
+    host, port = await server.start()
+    client = await _WsTestClient.connect(host, port)
+    auth: dict[str, Any] = {"msg_type": "auth", "token": token}
+    if version is not None:
+        auth["client_protocol_version"] = version
+    await client.send_json(auth)
+    return server, client
+
+
+def test_same_version_connects_full_mode_and_allows_commands() -> None:
+    async def scenario() -> None:
+        token = secrets.token_urlsafe(24)
+        server, client = await _auth_with_version(token, PROTOCOL_VERSION)
+        try:
+            hello = HelloMessage.model_validate(await client.recv_json())
+            assert hello.compat_mode == "full"
+            await client.recv_json()  # snapshot
+            await client.send_json(
+                {
+                    "msg_type": "request_ai_task",
+                    "cmd_id": "ai-1",
+                    "request_kind": "explain",
+                    "source_id": "src-lidar-driver",
+                }
+            )
+            err = await client.recv_json()
+            assert err["code"] == "capability_unavailable"
+        finally:
+            await client.close()
+            await server.stop()
+
+    asyncio.run(scenario())
+
+
+def test_minor_mismatch_connects_read_only_and_refuses_mutating_commands() -> None:
+    async def scenario() -> None:
+        token = secrets.token_urlsafe(24)
+        major = PROTOCOL_VERSION.split(".")[0]
+        server, client = await _auth_with_version(token, f"{major}.99")
+        try:
+            hello = HelloMessage.model_validate(await client.recv_json())
+            assert hello.compat_mode == "read_only"
+            assert hello.permissions == ["read"]
+            snap = SnapshotMessage.model_validate(await client.recv_json())
+            assert snap.model.validate_references() == []
+
+            # Mutating command is refused core-side.
+            await client.send_json(
+                {
+                    "msg_type": "request_ai_task",
+                    "cmd_id": "ai-2",
+                    "request_kind": "explain",
+                    "source_id": "src-lidar-driver",
+                }
+            )
+            err = await client.recv_json()
+            assert err["msg_type"] == "error"
+            assert err["code"] == "read_only_mode"
+            assert err["cmd_id"] == "ai-2"
+
+            # Read-only subset still works.
+            await client.send_json({"msg_type": "ping", "cmd_id": "p-ro", "t": 1.0})
+            ack = await client.recv_json()
+            assert ack["status"] == "pong"
+            await client.send_json({"msg_type": "request_snapshot", "cmd_id": "rs-ro"})
+            assert (await client.recv_json())["msg_type"] == "snapshot"
+        finally:
+            await client.close()
+            await server.stop()
+
+    asyncio.run(scenario())
+
+
+def test_missing_client_version_defaults_to_read_only() -> None:
+    async def scenario() -> None:
+        token = secrets.token_urlsafe(24)
+        server, client = await _auth_with_version(token, None)
+        try:
+            hello = HelloMessage.model_validate(await client.recv_json())
+            assert hello.compat_mode == "read_only"
+        finally:
+            await client.close()
+            await server.stop()
+
+    asyncio.run(scenario())
+
+
+def test_major_mismatch_refused_with_clear_error_and_no_snapshot() -> None:
+    async def scenario() -> None:
+        token = secrets.token_urlsafe(24)
+        server, client = await _auth_with_version(token, "99.0")
+        try:
+            err = await client.recv_json()
+            assert err["msg_type"] == "error"
+            assert err["code"] == "protocol_incompatible"
+            assert err["recoverable"] is False
+            assert "99.0" in err["message"]
+            code, reason = await client.recv_close()
+            assert code == CLOSE_PROTOCOL_INCOMPATIBLE
+            assert reason == "protocol_incompatible"
+            assert server.authenticated_count == 0
+        finally:
+            await client.close()
             await server.stop()
 
     asyncio.run(scenario())

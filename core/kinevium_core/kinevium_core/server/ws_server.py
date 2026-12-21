@@ -28,6 +28,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from kinevium_core.model.schema import MODEL_SCHEMA_VERSION, SystemModel
 from kinevium_core.protocol.messages import (
+    MUTATING_COMMANDS,
     PROTOCOL_VERSION,
     AckMessage,
     AppToCoreMessage,
@@ -41,6 +42,7 @@ from kinevium_core.protocol.messages import (
     RequestSnapshotMessage,
     SelectScopeMessage,
     SnapshotMessage,
+    negotiate_compat_mode,
 )
 from kinevium_core.server.synthetic import build_synthetic_delta, build_synthetic_model
 
@@ -58,6 +60,7 @@ CLOSE_PROTOCOL_ERROR: Final[int] = 1002
 CLOSE_UNSUPPORTED_DATA: Final[int] = 1003
 CLOSE_MESSAGE_TOO_BIG: Final[int] = 1009
 CLOSE_AUTH_FAILED: Final[int] = 4401
+CLOSE_PROTOCOL_INCOMPATIBLE: Final[int] = 4406
 
 _OPCODE_CONTINUATION: Final[int] = 0x0
 _OPCODE_TEXT: Final[int] = 0x1
@@ -93,6 +96,7 @@ class _ClientConnection:
     writer: asyncio.StreamWriter
     stream_id: str | None = None
     authenticated: bool = False
+    compat_mode: str = "read_only"
     send_lock: asyncio.Lock | None = None
 
 
@@ -535,6 +539,25 @@ class CoreWsServer:
             await self._close_ws(client, CLOSE_AUTH_FAILED, "auth_failed")
             return False
 
+        # Version negotiation (design §12, D46/D70): same major + different minor connects in
+        # the documented read-only subset; a different major is refused with a clear error.
+        compat = negotiate_compat_mode(PROTOCOL_VERSION, msg.client_protocol_version)
+        if compat is None:
+            await self._send_message(
+                client,
+                ErrorMessage(
+                    code="protocol_incompatible",
+                    message=(
+                        f"Incompatible protocol version {msg.client_protocol_version!r}; "
+                        f"core speaks {PROTOCOL_VERSION} (major version must match)"
+                    ),
+                    recoverable=False,
+                ),
+            )
+            await self._close_ws(client, CLOSE_PROTOCOL_INCOMPATIBLE, "protocol_incompatible")
+            return False
+
+        client.compat_mode = compat
         client.authenticated = True
         return True
 
@@ -549,6 +572,7 @@ class CoreWsServer:
             contexts=sorted(model.contexts.keys()),
             mode=self._mode,
             permissions=permissions,
+            compat_mode="read_only" if client.compat_mode == "read_only" else "full",
         )
         await self._send_message(client, hello)
 
@@ -578,6 +602,22 @@ class CoreWsServer:
                 ErrorMessage(
                     code="invalid_message",
                     message="Invalid protocol message",
+                    recoverable=True,
+                ),
+            )
+            return
+
+        if client.compat_mode == "read_only" and msg.msg_type in MUTATING_COMMANDS:
+            cmd_id = getattr(msg, "cmd_id", None)
+            await self._send_message(
+                client,
+                ErrorMessage(
+                    code="read_only_mode",
+                    message=(
+                        "Mutating commands are refused: connection is in read-only "
+                        "compatible mode (protocol minor version mismatch)"
+                    ),
+                    cmd_id=cmd_id,
                     recoverable=True,
                 ),
             )

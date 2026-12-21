@@ -162,6 +162,18 @@
     "AuthMessage": {
       "description": "Authentication handshake message sent before exposing workspace data.",
       "properties": {
+        "client_protocol_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Protocol Version"
+        },
         "msg_type": {
           "const": "auth",
           "default": "auth",
@@ -913,6 +925,15 @@
     "HelloMessage": {
       "description": "Initial capability and version negotiation banner from core to app.",
       "properties": {
+        "compat_mode": {
+          "default": "full",
+          "enum": [
+            "full",
+            "read_only"
+          ],
+          "title": "Compat Mode",
+          "type": "string"
+        },
         "contexts": {
           "items": {
             "type": "string"
