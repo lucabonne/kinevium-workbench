@@ -46,6 +46,17 @@ def _ros2_generated_available() -> bool:
     return True
 
 
+def _skip_without(available: bool, required_by: str) -> bool:
+    """Skip when a dependency is missing, unless CI says it must be there: then the test fails."""
+    return not available and os.environ.get(required_by) != "1"
+
+
+needs_rosbags = pytest.mark.skipif(
+    _skip_without(_rosbags_available(), "KINEVIUM_REQUIRE_ROSBAGS"),
+    reason="rosbags not installed in this environment",
+)
+
+
 def _sample_sensor_frame(measurement_count: int = 3) -> dict[str, Any]:
     return {
         "header": {
@@ -195,7 +206,7 @@ def test_payload_size_guard(monkeypatch: pytest.MonkeyPatch) -> None:
     assert res.raw_size_bytes == 16
 
 
-@pytest.mark.skipif(not _rosbags_available(), reason="rosbags not installed in this environment")
+@needs_rosbags
 @pytest.mark.parametrize("distro", ["humble", "jazzy"])
 def test_mixed_robot_interfaces_roundtrip(distro: str) -> None:
     decoder = RosbagsDecoder(distro=distro)
@@ -284,7 +295,7 @@ def test_mixed_robot_interfaces_roundtrip(distro: str) -> None:
     assert math.isclose(fb_out.fields["progress"], 0.625, rel_tol=1e-6)
 
 
-@pytest.mark.skipif(not _rosbags_available(), reason="rosbags not installed in this environment")
+@needs_rosbags
 def test_rosbags_idl_and_edge_cases() -> None:
     decoder = RosbagsDecoder(distro="jazzy")
     idl_text = """
@@ -338,7 +349,7 @@ def test_rosbags_idl_and_edge_cases() -> None:
     assert wide.reason is not None and "wstring" in wide.reason
 
 
-@pytest.mark.skipif(not _rosbags_available(), reason="rosbags not installed in this environment")
+@needs_rosbags
 def test_rosbags_limitation_fallbacks() -> None:
     """P0-10: pin the recorded fallback for the two known rosbags limitations.
 
@@ -368,7 +379,7 @@ def test_rosbags_limitation_fallbacks() -> None:
     assert zero.fields["count"] == 0  # the recorded 0, not the .msg default 5
 
 
-@pytest.mark.skipif(not _rosbags_available(), reason="rosbags not installed in this environment")
+@needs_rosbags
 def test_rosbags_preview_rate_benchmark() -> None:
     decoder = RosbagsDecoder(distro="jazzy")
     decoder.register_interface_dir("mixed_robot_interfaces", INTERFACES_DIR)
@@ -524,7 +535,8 @@ _CROSSCHECK_CASES = {
 
 
 @pytest.mark.skipif(
-    not (_rosbags_available() and _ros2_generated_available()),
+    _skip_without(_rosbags_available(), "KINEVIUM_REQUIRE_ROSBAGS")
+    or _skip_without(_ros2_generated_available(), "KINEVIUM_REQUIRE_ROS2_TYPESUPPORT"),
     reason="requires both rosbags and built mixed_robot_interfaces ROS 2 Python bindings",
 )
 @pytest.mark.parametrize("case", sorted(_CROSSCHECK_CASES))
@@ -532,6 +544,7 @@ def test_crosscheck_against_ros2_generated_typesupport(case: str) -> None:
     """ROS-generated type support serialises; rosbags must decode to identical fields."""
     distro = os.environ.get("ROS_DISTRO", "").strip().lower()
     if not distro:
+        assert os.environ.get("KINEVIUM_REQUIRE_ROS2_TYPESUPPORT") != "1", "ROS_DISTRO is not set"
         pytest.skip("ROS_DISTRO is not set; cannot select the matching rosbags typestore")
 
     rclpy_ser = importlib.import_module("rclpy.serialization")

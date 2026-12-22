@@ -27,7 +27,7 @@ jobs:
     name: Secret scanning
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: Download pinned gitleaks CLI (SHA-256 verified)
@@ -56,7 +56,7 @@ jobs:
         run: python3 scripts/check_credential_leaks.py
       - name: Upload gitleaks report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: gitleaks-report
           path: ${{ runner.temp }}/gitleaks-report.json
@@ -67,8 +67,8 @@ jobs:
     name: Python vuln + licence scan
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           python-version: "3.10"
       - name: Sync locked dev and compat environments
@@ -211,7 +211,7 @@ jobs:
           EOF
       - name: Upload Python security reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: python-security-reports
           path: |
@@ -227,37 +227,43 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: app/package.json
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Install lockfile dependencies (scripts disabled)
         run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Run pnpm audit (report-only during Phase 0 Dependabot remediation)
+      - name: Run pnpm audit (critical and high advisories fail)
         shell: bash
         run: |
           set -euo pipefail
           audit_out="$RUNNER_TEMP/pnpm-audit.json"
-          # Pre-existing devDependency advisories on main are tracked by Dependabot PRs.
-          # Keep this step reporting the full JSON artifact and summary counts without
-          # blocking unrelated Phase 0 PRs until those upgrades land.
+          # The exit code does not tell advisories from a failed audit, so read the report.
           audit_exit=0
           pnpm audit --json > "$audit_out" || audit_exit=$?
           AUDIT_EXIT="$audit_exit" AUDIT_FILE="$audit_out" node -e '
             const fs = require("node:fs");
             const data = JSON.parse(fs.readFileSync(process.env.AUDIT_FILE, "utf8"));
-            const counts = (data.metadata && data.metadata.vulnerabilities) || {};
+            const counts = data.metadata && data.metadata.vulnerabilities;
+            if (!counts) {
+              console.error("pnpm audit returned no result:", JSON.stringify(data.error || data));
+              process.exit(1);
+            }
             const total = Object.values(counts).reduce((a, b) => a + b, 0);
             const lines = [
-              "### App npm audit (`pnpm audit` — report-only in Phase 0)",
+              "### App npm audit (`pnpm audit`)",
               `- Exit code: ${process.env.AUDIT_EXIT}`,
               `- Advisories: critical=${counts.critical || 0}, high=${counts.high || 0}, moderate=${counts.moderate || 0}, low=${counts.low || 0}, info=${counts.info || 0} (total=${total})`,
-              "- Status: Non-blocking until pre-existing devDependency alerts tracked by Dependabot are remediated.",
+              "- Critical and high advisories fail this job.",
             ];
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+            if (counts.critical || counts.high) {
+              console.error(lines.join("\n"));
+              process.exit(1);
+            }
           '
       - name: Generate deterministic npm licence inventory
         shell: bash
@@ -349,7 +355,7 @@ jobs:
           EOF
       - name: Upload app security reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: app-security-reports
           path: |
@@ -362,8 +368,8 @@ jobs:
     name: SBOM generation (CycloneDX)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           python-version: "3.10"
       - name: Download pinned syft CLI (SHA-256 verified)
@@ -407,7 +413,7 @@ jobs:
           print("App SBOM components:", len(d["components"]))
           '
       - name: Upload CycloneDX SBOM artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sbom-cyclonedx
           path: |
@@ -420,7 +426,7 @@ jobs:
     name: Findings register present
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Check docs/security/findings.md exists and has table rows
         shell: bash
         run: |

@@ -46,7 +46,7 @@ A status is `Passed` only where a completed CI run can be cited. All 13 original
 | P0-11 | Storage and network options | [#15](https://github.com/lucabonne/kinevium-workbench/issues/15) | Partial | [P0-11](evidence/p0-11-e07.md) | Storage and Zenoh availability recorded (run 50904473750). Bag replay untested (KL-15) |
 | P0-12 | Desktop secrets | [#17](https://github.com/lucabonne/kinevium-workbench/issues/17) | Passed | [P0-12](evidence/p0-12-e04.md) | Real `gnome-keyring` in CI (run 51008764975); KWallet untested |
 | P0-13 | App and core connection | [#3](https://github.com/lucabonne/kinevium-workbench/issues/3) | Passed | [P0-13](evidence/p0-13-e02.md) | Real-mutation no-repeat passed (run 50904473750); the app reconciles unknown outcomes (run 51008764975) |
-| P0-14 | Evidence collection | [#18](https://github.com/lucabonne/kinevium-workbench/issues/18) | Partial | [P0-14](evidence/p0-14-e01.md) | No npm advisory open. E01 also needs the threat review; CodeQL alerts not read (SEC-014) |
+| P0-14 | Evidence collection | [#18](https://github.com/lucabonne/kinevium-workbench/issues/18) | Partial | [P0-14](evidence/p0-14-e01.md) | No npm advisory open. E01 also needs the threat review; no CodeQL alert is open (SEC-014) |
 | P0-15 | Benchmark inputs and demo | none | Blocked | [P0-15](evidence/p0-15-e03.md) | No reference host |
 
 ## Security readiness checklist (§17.2)
@@ -59,7 +59,7 @@ A status is `Passed` only where a completed CI run can be cited. All 13 original
 | 4 | Trust and exclusion schema, permission checks, approval binding, hardened Git, locking | [P0-05](evidence/p0-05-e04.md), [P0-06](evidence/p0-06-e04.md), `core/kinevium_core/test/test_trust_policy.py::test_approval_hash_replay_tamper_expiry_and_no_secret_storage` | Passed at library level (run 51016891693). Git reads and folder identity failed the audit and were fixed in PR #38. Not wired into production |
 | 5 | Version and capability negotiation, read-only fallback | `core/kinevium_core/test/test_handshake.py::test_minor_mismatch_connects_read_only_and_refuses_mutating_commands`, `core/kinevium_core/test/test_handshake.py::test_major_mismatch_refused_with_clear_error_and_no_snapshot`, `core/kinevium_agent/test/test_pairing.py::test_protocol_negotiation_mixed_versions_and_unknown_commands` | Passed (`bf6a169`) |
 | 6 | `safeStorage`, D71, leak checks | [P0-12](evidence/p0-12-e04.md), `core/kinevium_core/test/test_credential_leaks.py::test_staged_mode_scans_index_only_and_catches_leaks` | Passed with a mock and with a real `gnome-keyring` (run 51008764975) |
-| 7 | Locks, scans, SBOM, Electron review, secure defaults, `SECURITY.md`, findings | [P0-14](evidence/p0-14-e01.md), `app/test/electron-config.test.mjs::preload exposes exactly the reviewed bridge API and nothing raw`, [Electron and IPC review](electron-ipc-review.md), [findings](../security/findings.md) | Blocked: the Electron review is not signed, and nobody has read the CodeQL alerts (SEC-014). `SECURITY.md` exists; no review of it is recorded |
+| 7 | Locks, scans, SBOM, Electron review, secure defaults, `SECURITY.md`, findings | [P0-14](evidence/p0-14-e01.md), `app/test/electron-config.test.mjs::preload exposes exactly the reviewed bridge API and nothing raw`, [Electron and IPC review](electron-ipc-review.md), [findings](../security/findings.md) | Blocked: the Electron review is not signed. No CodeQL alert is open (SEC-014). `SECURITY.md` exists; no review of it is recorded |
 
 ## Regression scenarios (§17.2)
 
@@ -95,7 +95,7 @@ From the [findings register](../security/findings.md), counted as distinct advis
 | Critical, high, moderate, low | 0 | none (`main` had 31 before PR #36) |
 | Licence notices | 2 | SEC-003, SEC-004 |
 
-CodeQL alerts are not counted: they have not been read (SEC-014). The four defects from the audit
+No CodeQL alert is open, as reported by the owner on 2026-12-22 (SEC-014). The four defects from the audit
 (SEC-015 to SEC-018) are fixed.
 
 Proposed §23.3 class: S3 for SEC-003, SEC-004 and SEC-012. No owner decision exists.
@@ -113,8 +113,7 @@ Other limitations are in [Known limitations](known-limitations.md).
 1. P0-10: a reviewer accepts the decoder fallbacks.
 2. P0-15: reference-hardware benchmark.
 3. No reviewer sign-off on any record or review.
-4. The CodeQL alerts have not been read (SEC-014).
-5. Nobody has decided whether the partial tasks (P0-04, P0-07, P0-09, P0-11, P0-14) are enough for the exit.
+4. Nobody has decided whether the partial tasks (P0-04, P0-07, P0-09, P0-11, P0-14) are enough for the exit.
 
 Each blocked check needs a responsible maintainer (§17.2). The names below are proposals.
 
@@ -123,7 +122,6 @@ Each blocked check needs a responsible maintainer (§17.2). The names below are 
 | P0-01, checklist item 1 | Every privileged operation | Both | [#9](https://github.com/lucabonne/kinevium-workbench/issues/9) |
 | P0-15 | Performance targets | Luca Bonetti | Issue to be filed (KL-03) |
 | Checklist item 7: Electron review | Desktop app | Davide Martinelli | Issue to be filed (KL-17) |
-| Checklist item 7: CodeQL alerts | Source scan | Luca Bonetti | SEC-014 |
 
 ## Repository rules
 
@@ -136,7 +134,7 @@ refusal were not exercised.
 
 - [ ] Sign off the threat model.
 - [ ] Check and sign the [Electron and IPC review](electron-ipc-review.md).
-- [ ] Read the alerts under **Security → Code scanning** and record them (SEC-014).
+- [x] Read the alerts under **Security → Code scanning** and record them (SEC-014).
 - [ ] Decide whether commits signed off only as `Claude <noreply@anthropic.com>` satisfy the DCO.
 - [ ] Decide on the partial tasks listed under Blockers.
 - [ ] Review `SECURITY.md` and the compatibility matrix rows.

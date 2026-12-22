@@ -45,6 +45,7 @@ from kinevium_core.security.grants import (
 )
 from kinevium_core.security.locks import (
     LockMetadata,
+    StaleLockError,
     StaleLockReport,
     WorkspaceBusyError,
     WorkspaceWriterLock,
@@ -95,6 +96,7 @@ __all__ = [
     "LockMetadata",
     "PolicyChannel",
     "PolicyDecision",
+    "StaleLockError",
     "StaleLockReport",
     "SubjectKind",
     "TargetClassification",

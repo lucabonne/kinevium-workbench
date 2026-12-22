@@ -17,8 +17,8 @@ jobs:
     name: Python lint + types
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           python-version: "3.10"
       - name: Install dev tools
@@ -32,7 +32,9 @@ jobs:
       - name: Validate benchmark definitions and frozen P0-15 inputs
         run: |
           test -f tests/benchmark/test_reference_benchmarks.py
-          uv run --locked --group compat pytest tests/benchmark -q -rs
+          KINEVIUM_REQUIRE_ROSBAGS=1 uv run --locked --group compat pytest tests/benchmark -q -rs
+      - name: Test maintainer scripts, ruleset and workflow pins
+        run: uv run --locked pytest tests/maintainers -q -rs
       - name: Check hardened Git subprocess policy (D59)
         run: uv run --locked python scripts/check_git_subprocess.py
       - name: Check agent apt-only import policy (D30)
@@ -55,12 +57,12 @@ jobs:
           - { distro: humble, os: ubuntu-22.04-arm }
           - { distro: jazzy, os: ubuntu-24.04-arm }
     steps:
-      - uses: actions/checkout@v4
-      - uses: ros-tooling/setup-ros@v0.7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ros-tooling/setup-ros@2d60e14bc521d89ecbf9b5a9703159fdae7b993e # v0.7
         with:
           required-ros-distributions: ${{ matrix.distro }}
       - name: Install uv for core venv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
       - name: Install apt dependencies
         shell: bash
         env:
@@ -211,7 +213,7 @@ jobs:
           /usr/bin/python3 scripts/observe_fixture.py --output "$out"
       - name: Upload fixture observation report
         if: always() && steps.observe.outcome != 'skipped'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fixture-observations-${{ matrix.distro }}-${{ matrix.os }}
           path: ${{ steps.observe.outputs.path }}
@@ -250,7 +252,10 @@ jobs:
           assert major >= 2, f"Expected pydantic>=2, got {pydantic.__version__}"
           print(f"Verified pydantic {pydantic.__version__} alongside rclpy")
           EOF
+          # Missing dependencies must fail these tests, not skip them.
           KINEVIUM_REQUIRE_BWRAP=1 \
+            KINEVIUM_REQUIRE_ROSBAGS=1 \
+            KINEVIUM_REQUIRE_ROS2_TYPESUPPORT=1 \
             PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
             PYTHONPATH="${PWD}/core/kinevium_core:${PYTHONPATH:-}" \
             .core-venv/bin/python -m pytest core/kinevium_core/test -v -rs
@@ -271,7 +276,7 @@ jobs:
           /usr/bin/python3 -m json.tool "$out" > /dev/null
       - name: Upload compatibility evidence artifact
         if: always() && steps.probe.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: compat-probe-${{ matrix.distro }}-${{ matrix.os }}
           path: ${{ runner.temp }}/compat-evidence/
@@ -285,11 +290,11 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: app/package.json
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Install
@@ -298,7 +303,7 @@ jobs:
         run: pnpm check
       - name: Build
         run: pnpm build
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           python-version: "3.10"
       - name: Install Python core runtime for app integration tests

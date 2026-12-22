@@ -484,6 +484,62 @@ describe('CoreManager integration with kinevium-core --serve', () => {
     }
   });
 
+  it('leaves no core running after overlapping starts and a stop', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kinevium-starts-'));
+    // Runs the real core, after noting its PID, so the file lists every core that was started.
+    const launch = [
+      'import os, runpy, sys',
+      'with open(os.environ["CORE_PIDS"], "a") as fh: fh.write(f"{os.getpid()}\\n")',
+      'sys.argv = ["kinevium_core", "--serve"]',
+      'runpy.run_module("kinevium_core", run_name="__main__")',
+    ].join('\n');
+    const manager = new CoreManager({
+      command: path.join(REPO_ROOT, '.venv', 'bin', 'python'),
+      args: ['-c', launch],
+      env: {
+        ...process.env,
+        PYTHONPATH: path.join(REPO_ROOT, 'core', 'kinevium_core'),
+        CORE_PIDS: path.join(dir, 'pids'),
+      },
+    });
+    let pids = [];
+    try {
+      await Promise.all([manager.start('offline'), manager.start('offline'), manager.start('offline')]);
+      assert.equal(manager.getStatus().state, 'connected');
+      await manager.stop();
+      assert.equal(manager.getStatus().state, 'offline');
+      pids = fs.readFileSync(path.join(dir, 'pids'), 'utf8').trim().split('\n').map(Number);
+      for (const pid of pids) {
+        assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, `core ${pid} still runs`);
+      }
+    } finally {
+      await manager.stop();
+      for (const pid of pids) {
+        try {
+          process.kill(pid, 'SIGKILL'); // a lost core would keep this test process alive
+        } catch {
+          // Already gone, as expected.
+        }
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('survives a core that exits without reading its input', async () => {
+    const uncaught = [];
+    const onUncaught = (err) => uncaught.push(err);
+    process.on('uncaughtException', onUncaught);
+    try {
+      const manager = new CoreManager({ command: 'true', args: [], env: { ...process.env } });
+      // More than a pipe holds, so the write is still pending when the process ends.
+      const status = await manager.start('x'.repeat(1_000_000));
+      assert.equal(status.state, 'disconnected');
+    } finally {
+      process.off('uncaughtException', onUncaught);
+    }
+    assert.deepEqual(uncaught, []);
+  });
+
   it('refuses non-loopback external endpoint host', async () => {
     const manager = new CoreManager({
       externalEndpoint: {

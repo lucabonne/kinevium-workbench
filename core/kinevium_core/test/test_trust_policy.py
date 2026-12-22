@@ -22,6 +22,7 @@ from kinevium_core.security import (
     FileGrantBroker,
     LocalTrustStore,
     LockMetadata,
+    StaleLockError,
     TargetClassification,
     TrustViolationError,
     WorkspaceBusyError,
@@ -833,6 +834,14 @@ def test_stale_lock_requires_explicit_reconciliation(tmp_path: Path) -> None:
     assert not report.cleared
     assert lock_path.read_text(encoding="utf-8")
 
+    # A new writer may not take the lock over either, and must leave the evidence in place.
+    successor = WorkspaceWriterLock(ws, lock_dir, actor="next", operation_id="op-next")
+    with pytest.raises(StaleLockError) as stale:
+        successor.acquire()
+    assert stale.value.stale_lock.operation_id == "op-crash"
+    assert not successor.is_held
+    assert "op-crash" in lock_path.read_text(encoding="utf-8")
+
     # Callback refusing reconciliation: still not cleared.
     refused = inspect_stale_lock(ws, lock_dir, reconcile_callback=lambda _: False)
     assert refused.is_stale
@@ -851,6 +860,18 @@ def test_stale_lock_requires_explicit_reconciliation(tmp_path: Path) -> None:
     assert not cleared.is_stale
     assert cleared.cleared
     assert lock_path.read_text(encoding="utf-8") == ""
+    assert successor.acquire().operation_id == "op-next"
+    successor.release()
+
+    # A PID that the system gave to another process must not block the lock for ever.
+    reused_pid = dead_meta.model_copy(update={"pid": os.getpid()})
+    lock_path.write_text(reused_pid.model_dump_json(), encoding="utf-8")
+    with pytest.raises(StaleLockError):
+        successor.acquire()
+    report = inspect_stale_lock(ws, lock_dir, reconcile_callback=lambda _: True)
+    assert report.pid_alive is True and report.cleared
+    with successor:
+        assert successor.is_held
 
 
 def test_replacement_directory_does_not_inherit_trust(tmp_path: Path) -> None:

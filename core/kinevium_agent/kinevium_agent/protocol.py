@@ -10,6 +10,7 @@ Enforces fail-closed compatibility checks:
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -281,6 +282,19 @@ def validate_command(
     return True, "ok"
 
 
+def parse_timestamp(value: Any) -> float:
+    """Return a finite timestamp; NaN would pass every freshness comparison."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ProtocolError("'timestamp_s' must be numeric")
+    try:
+        timestamp = float(value)
+    except OverflowError as exc:
+        raise ProtocolError("'timestamp_s' is out of range") from exc
+    if not math.isfinite(timestamp):
+        raise ProtocolError("'timestamp_s' must be finite")
+    return timestamp
+
+
 @dataclass(frozen=True)
 class ProtocolEnvelope:
     """Versioned command envelope carried over authenticated mTLS WebSocket frames."""
@@ -322,7 +336,7 @@ class ProtocolEnvelope:
         message_id = data.get("message_id")
         command = data.get("command")
         payload = data.get("payload", {})
-        timestamp_s = data.get("timestamp_s")
+        timestamp_s = parse_timestamp(data.get("timestamp_s"))
         schema_version = data.get("schema_version")
 
         if not isinstance(message_id, str) or len(message_id) < 16:
@@ -331,14 +345,12 @@ class ProtocolEnvelope:
             raise ProtocolError("Envelope 'command' must be a non-empty string")
         if not isinstance(payload, dict):
             raise ProtocolError("Envelope 'payload' must be a JSON object")
-        if isinstance(timestamp_s, bool) or not isinstance(timestamp_s, (int, float)):
-            raise ProtocolError("Envelope 'timestamp_s' must be numeric")
         if not isinstance(schema_version, str) or not schema_version.strip():
             raise ProtocolError("Envelope 'schema_version' must be a non-empty string")
 
         return cls(
             message_id=message_id,
-            timestamp_s=float(timestamp_s),
+            timestamp_s=timestamp_s,
             command=command,
             payload=payload,
             protocol_major=_require_non_neg_int(data.get("protocol_major"), "protocol_major"),

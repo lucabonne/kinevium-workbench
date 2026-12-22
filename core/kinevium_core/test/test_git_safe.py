@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib.util
 import os
@@ -813,3 +814,91 @@ def test_exclusions_cannot_be_bypassed_with_object_ids_or_odd_specs(tmp_path: Pa
 
     assert reader.read_blob("HEAD^{/a:b}:f.txt") == b"one\n"
     assert "CANARY" not in reader.diff("HEAD~1", "HEAD")
+
+
+def test_object_stores_elsewhere_are_refused(tmp_path: Path) -> None:
+    """T-001: a repository may not lend itself the objects of another one."""
+    victim = _repo_with_filter_attribute(tmp_path / "victim")
+    (victim / "private.txt").write_text("CANARY\n", encoding="utf-8")
+    _git(victim, "add", "-A")
+    _git(victim, "commit", "-qm", "private")
+    stolen = _git(victim, "rev-parse", "HEAD:private.txt")
+    victim_objects = victim / ".git" / "objects"
+
+    def alternates(git_dir: Path, name: str) -> None:
+        (git_dir / "objects" / "info").mkdir(exist_ok=True)
+        (git_dir / "objects" / "info" / name).write_text(f"{victim_objects}\n", encoding="utf-8")
+
+    def fifo(git_dir: Path) -> None:
+        (git_dir / "objects" / "info").mkdir(exist_ok=True)
+        os.mkfifo(git_dir / "objects" / "info" / "alternates")
+
+    def linked_fanout(git_dir: Path) -> None:
+        shutil.rmtree(git_dir / "objects" / stolen[:2], ignore_errors=True)
+        (git_dir / "objects" / stolen[:2]).symlink_to(victim_objects / stolen[:2])
+
+    def linked_ref(git_dir: Path) -> None:
+        (git_dir / "refs" / "heads" / "x").symlink_to(victim / ".git" / "HEAD")
+
+    vectors: list[Callable[[Path], None]] = [
+        lambda git_dir: alternates(git_dir, "alternates"),
+        lambda git_dir: alternates(git_dir, "http-alternates"),
+        fifo,
+        linked_fanout,
+        linked_ref,
+    ]
+    for index, plant in enumerate(vectors):
+        repo = _repo_with_filter_attribute(tmp_path / f"repo_{index}")
+        reader = HardenedGitReader(repo)
+        plant(repo / ".git")
+        with pytest.raises(UnsafeGitCommandError):
+            HardenedGitReader(repo)
+        with pytest.raises(UnsafeGitCommandError):  # planted after construction
+            reader.read_blob(stolen)
+
+
+@pytest.mark.parametrize("excluded", ["plan b/secret.txt", "a b/a b/x y.txt", "my secret.txt"])
+def test_diff_redacts_exact_paths_with_spaces(tmp_path: Path, excluded: str) -> None:
+    """T-004: " b/" inside a path must not hide the path from the exclusion check."""
+    repo = _repo_with_filter_attribute(tmp_path / "repo")
+    visible = repo / "plan b" / "open file.txt"
+    for value in ("ONE", "TWO"):
+        for path in (repo / excluded, visible):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        (repo / excluded).write_text(f"CANARY_{value}\n", encoding="utf-8")
+        visible.write_text(f"VISIBLE_{value}\n", encoding="utf-8")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", value)
+
+    diff = HardenedGitReader(repo, is_excluded=lambda path: path == excluded).diff("HEAD~1", "HEAD")
+    assert "CANARY" not in diff
+    assert "+VISIBLE_TWO" in diff
+
+
+def test_raw_revisions_cannot_name_excluded_paths(tmp_path: Path) -> None:
+    repo = _repo_with_filter_attribute(tmp_path / "repo")
+    (repo / ".env").write_text("CANARY\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "x")
+    oid = _git(repo, "rev-parse", "HEAD:.env")
+    reader = HardenedGitReader(repo, is_excluded=lambda path: path == ".env")
+
+    specs = [
+        "HEAD:.env",
+        "^HEAD:.env",
+        ":.env",
+        ":0:.env",
+        "HEAD:f.txt..HEAD:.env",
+        ":/x..HEAD:.env",
+    ]
+    for spec in specs:
+        with pytest.raises(ExcludedPathError):
+            reader.run("rev-parse", [spec])
+        with contextlib.suppress(ExcludedPathError, GitExecutionError):
+            assert oid not in reader.rev_parse(spec)
+    with pytest.raises(ExcludedPathError):
+        reader.run("rev-parse", ["--stdin"], input_bytes=b"HEAD:.env\n")
+
+    head = _git(repo, "rev-parse", "HEAD")
+    assert reader.run("rev-parse", ["HEAD"]).decode().strip() == head
+    assert reader.rev_parse("HEAD:f.txt") == _git(repo, "rev-parse", "HEAD:f.txt")
