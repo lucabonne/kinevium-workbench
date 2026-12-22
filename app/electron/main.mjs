@@ -4,13 +4,15 @@
 // and per-launch core auth token kept strictly inside main process memory.
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, session, shell } from 'electron';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { isTrustedSender, registerCredentialIpc } from './credential-ipc.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isAppUrl, isTrustedSender, registerCredentialIpc } from './credential-ipc.mjs';
 import { FALLBACK_WARNING_TEXT, createCredentialStore } from './credentials.mjs';
 import { CoreManager } from './core-manager.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
+const indexHtml = path.join(here, '..', 'dist', 'index.html');
+const appUrl = pathToFileURL(indexHtml).href;
 const coreManager = new CoreManager({ mode: 'offline' });
 
 /** @type {BrowserWindow | null} */
@@ -40,6 +42,14 @@ function installCspHeaders() {
   });
 }
 
+function denyAllPermissions() {
+  // Electron grants web permissions (camera, notifications, USB, ...) unless told otherwise.
+  // The app needs none of them.
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.setDevicePermissionHandler(() => false);
+}
+
 async function confirmFallbackConsent() {
   // D71: explicit, informed consent gathered by the main process; never by the renderer.
   const options = {
@@ -59,6 +69,30 @@ async function confirmFallbackConsent() {
   return result.response === 1;
 }
 
+async function offerRestartForKeyring() {
+  // Chromium caches a failed keyring lookup until the process ends (see credential-ipc.mjs).
+  const options = {
+    type: 'question',
+    title: 'KINEVIUM',
+    message: 'The keyring is still locked for this session',
+    detail:
+      'KINEVIUM can only read the keyring when it starts. Unlock the keyring in your desktop ' +
+      'first, then restart KINEVIUM. Credentials kept for this session only are lost on restart.',
+    buttons: ['Not now', 'Restart KINEVIUM'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  };
+  const result =
+    mainWindow && !mainWindow.isDestroyed()
+      ? await dialog.showMessageBox(mainWindow, options)
+      : await dialog.showMessageBox(options);
+  if (result.response === 1) {
+    app.relaunch();
+    app.quit();
+  }
+}
+
 function createStoreOrNull() {
   try {
     return createCredentialStore({ safeStorage, logger: console });
@@ -68,23 +102,38 @@ function createStoreOrNull() {
   }
 }
 
+function isTrusted(event) {
+  return isTrustedSender(event, {
+    getMainWebContents: () =>
+      mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null,
+    appUrl,
+    devServerUrl,
+  });
+}
+
+/** Wrap a core handler so that only the app's own main frame can call it. */
+function trustedOnly(handler) {
+  return (event) => {
+    if (!isTrusted(event)) {
+      throw new Error('untrusted_sender');
+    }
+    return handler();
+  };
+}
+
 function registerIpcHandlers() {
   registerCredentialIpc({
     ipcMain,
     store: createStoreOrNull(),
-    isTrusted: (event) =>
-      isTrustedSender(event, {
-        getMainWebContents: () =>
-          mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null,
-        devServerUrl,
-      }),
+    isTrusted,
     confirmFallback: confirmFallbackConsent,
+    offerRestart: offerRestartForKeyring,
   });
 
-  ipcMain.handle('core:get-status', () => coreManager.getStatus());
-  ipcMain.handle('core:reconnect', () => coreManager.reconnect());
-  ipcMain.handle('core:open-offline-demo', () => coreManager.openOfflineDemo());
-  ipcMain.handle('core:request-snapshot', () => coreManager.requestSnapshot());
+  ipcMain.handle('core:get-status', trustedOnly(() => coreManager.getStatus()));
+  ipcMain.handle('core:reconnect', trustedOnly(() => coreManager.reconnect()));
+  ipcMain.handle('core:open-offline-demo', trustedOnly(() => coreManager.openOfflineDemo()));
+  ipcMain.handle('core:request-snapshot', trustedOnly(() => coreManager.requestSnapshot()));
 
   coreManager.on('status', (status) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -131,19 +180,19 @@ function createWindow() {
 
   // Block navigation away from the app's own content.
   win.webContents.on('will-navigate', (event, url) => {
-    const allowed = devServerUrl ? url.startsWith(devServerUrl) : url.startsWith('file://');
-    if (!allowed) event.preventDefault();
+    if (!isAppUrl(url, { appUrl, devServerUrl })) event.preventDefault();
   });
 
   if (devServerUrl) {
     win.loadURL(devServerUrl);
   } else {
-    win.loadFile(path.join(here, '..', 'dist', 'index.html'));
+    win.loadFile(indexHtml);
   }
 }
 
 app.whenReady().then(() => {
   installCspHeaders();
+  denyAllPermissions();
   registerIpcHandlers();
   createWindow();
   // KINEVIUM_NO_AUTOSTART_CORE=1 leaves the app in its genuine `offline` state (no core

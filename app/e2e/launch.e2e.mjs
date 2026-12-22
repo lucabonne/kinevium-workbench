@@ -156,6 +156,23 @@ describe('KINEVIUM Electron app launch', () => {
     assert.equal(win.url(), url);
   });
 
+  it('denies web permissions and navigation to other local files', async () => {
+    const answers = await win.evaluate(async () => ({
+      notification: await Notification.requestPermission(),
+      geolocation: (await navigator.permissions.query({ name: 'geolocation' })).state,
+    }));
+    assert.deepEqual(answers, { notification: 'denied', geolocation: 'denied' });
+
+    const other = path.join(home, 'other.html');
+    fs.writeFileSync(other, '<title>other</title>');
+    const url = win.url();
+    await win.evaluate((u) => {
+      window.location.href = u;
+    }, `file://${other}`);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.equal(win.url(), url);
+  });
+
   it('enforces the CSP and logs no renderer or main-process errors', async () => {
     const csp = await win.evaluate(
       () =>
@@ -174,5 +191,31 @@ describe('KINEVIUM Electron app launch', () => {
     assert.deepEqual(rendererErrors, []);
     const bad = mainOutput.join('').split('\n').filter((l) => /Uncaught|UnhandledPromiseRejection|TypeError|DeprecationWarning/.test(l));
     assert.deepEqual(bad, []);
+  });
+
+  // Last: the refused window logs its own errors, which the check above must not see.
+  it('refuses core and credential calls from any window but the main one', async () => {
+    // A second window with the same page and preload script stands in for any other sender.
+    const results = await app.evaluate(
+      async ({ BrowserWindow }, { preload, url }) => {
+        const other = new BrowserWindow({
+          show: false,
+          webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true },
+        });
+        await other.loadURL(url);
+        const out = await other.webContents.executeJavaScript(`Promise.all([
+          window.kinevium.getCoreStatus(),
+          window.kinevium.reconnectCore(),
+          window.kinevium.openOfflineDemo(),
+          window.kinevium.requestSnapshot(),
+          window.kinevium.credentials.status(),
+        ].map((p) => p.then(() => 'allowed', (e) => String(e))))`);
+        other.destroy();
+        return out;
+      },
+      { preload: path.join(APP_ROOT, 'electron', 'preload.cjs'), url: win.url() },
+    );
+    assert.equal(results.length, 5);
+    for (const result of results) assert.match(result, /untrusted_sender/);
   });
 });

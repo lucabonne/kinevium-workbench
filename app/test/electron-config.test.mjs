@@ -77,7 +77,7 @@ test('window-open and navigation guards deny everything but system-browser http(
 
   assert.match(mainSrc, /on\('will-navigate',\s*\(event,\s*url\)/);
   assert.match(mainSrc, /event\.preventDefault\(\)/);
-  assert.match(mainSrc, /url\.startsWith\('file:\/\/'\)/);
+  assert.match(mainSrc, /if \(!isAppUrl\(url, \{ appUrl, devServerUrl \}\)\) event\.preventDefault\(\)/);
 });
 
 test('CSP in index.html is strict and limited to loopback', () => {
@@ -184,6 +184,8 @@ test('every ipcMain channel registered in main/credential modules is reviewed', 
     'core:reconnect',
     'core:request-snapshot',
   ]);
+  const guarded = [...mainSrc.matchAll(/ipcMain\.handle\('[^']+', trustedOnly\(/g)];
+  assert.equal(guarded.length, coreChannels.length, 'every core channel checks its sender');
   const credChannels = [...credIpc.matchAll(/:\s*'(credentials:[^']+)'/g)].map((m) => m[1]);
   assert.equal(credChannels.length, 6);
   assert.match(credIpc, /isTrusted\(event\)/);

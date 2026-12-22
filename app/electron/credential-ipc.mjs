@@ -58,19 +58,39 @@ function failure(err) {
 }
 
 /**
- * Only the app's own main window and its top-level frame, loaded from the app's own content,
- * may call credential channels.
+ * Whether `url` is the app's own page: exactly its index.html (any query or hash), or in
+ * development the same origin as the Vite server. Other local files are not the app.
+ *
+ * @param {unknown} url
+ * @param {{ appUrl: string, devServerUrl?: string | undefined }} opts
+ */
+export function isAppUrl(url, { appUrl, devServerUrl }) {
+  try {
+    const parsed = new URL(String(url));
+    if (devServerUrl) {
+      return parsed.origin === new URL(devServerUrl).origin;
+    }
+    parsed.search = '';
+    parsed.hash = '';
+    return parsed.href === appUrl;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Only the app's own main window and its top-level frame, loaded from the app's own page,
+ * may call an IPC channel.
  *
  * @param {object} event ipcMain invoke event
- * @param {{ getMainWebContents: () => object | null, devServerUrl?: string | undefined }} opts
+ * @param {{ getMainWebContents: () => object | null, appUrl: string, devServerUrl?: string | undefined }} opts
  */
-export function isTrustedSender(event, { getMainWebContents, devServerUrl }) {
+export function isTrustedSender(event, { getMainWebContents, appUrl, devServerUrl }) {
   const expected = getMainWebContents();
   if (!expected || !event || event.sender !== expected) return false;
   const frame = event.senderFrame;
   if (!frame || frame !== expected.mainFrame) return false;
-  const url = typeof frame.url === 'string' ? frame.url : '';
-  return devServerUrl ? url.startsWith(devServerUrl) : url.startsWith('file://');
+  return isAppUrl(frame.url, { appUrl, devServerUrl });
 }
 
 /**
@@ -79,8 +99,17 @@ export function isTrustedSender(event, { getMainWebContents, devServerUrl }) {
  * @param {object | null} deps.store credential store (null when it could not be created)
  * @param {(event: object) => boolean} deps.isTrusted
  * @param {() => Promise<boolean>} deps.confirmFallback main-process consent prompt
+ * @param {() => Promise<void>} [deps.offerRestart] main-process prompt that may restart the app.
+ *   Chromium reads the keyring once per process: after a locked start, `isEncryptionAvailable()`
+ *   stays false even when the user unlocks the keyring, so only a new process can retry.
  */
-export function registerCredentialIpc({ ipcMain, store, isTrusted, confirmFallback }) {
+export function registerCredentialIpc({
+  ipcMain,
+  store,
+  isTrusted,
+  confirmFallback,
+  offerRestart = async () => {},
+}) {
   const guard = (handler) => async (event, ...args) => {
     if (!isTrusted(event)) {
       throw new Error('untrusted_sender');
@@ -141,7 +170,13 @@ export function registerCredentialIpc({ ipcMain, store, isTrusted, confirmFallba
 
   ipcMain.handle(
     CREDENTIAL_CHANNELS.retryKeyring,
-    guard(() => ({ ok: true, status: sanitizeStatus(store.retryKeyring()) })),
+    guard(async () => {
+      const status = store.retryKeyring();
+      if (status.mode === 'keyring_locked') {
+        await offerRestart();
+      }
+      return { ok: true, status: sanitizeStatus(status) };
+    }),
   );
 
   ipcMain.handle(
