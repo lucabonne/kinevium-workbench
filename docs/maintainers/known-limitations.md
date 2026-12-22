@@ -2,7 +2,7 @@
 
 Draft for design §23.2 item 3, dated 2026-12-22. **No maintainer has accepted any of these.**
 Severity is a proposal using §23.3. A limitation cannot waive a mandatory gate. The other open
-findings (SEC-003, SEC-004, SEC-012, SEC-014) are in the
+findings (SEC-003, SEC-004, SEC-012) are in the
 [findings register](../security/findings.md).
 
 | ID | Limitation | Affected workflow and user impact | Severity (proposed) | Owner | Tracking issue | Retest condition |
