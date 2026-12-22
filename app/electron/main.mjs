@@ -10,7 +10,8 @@ import { FALLBACK_WARNING_TEXT, createCredentialStore } from './credentials.mjs'
 import { CoreManager } from './core-manager.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const devServerUrl = process.env.VITE_DEV_SERVER_URL;
+// Development only: a packaged app must never load its page from an environment variable.
+const devServerUrl = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL;
 const indexHtml = path.join(here, '..', 'dist', 'index.html');
 const appUrl = pathToFileURL(indexHtml).href;
 const coreManager = new CoreManager({ mode: 'offline' });

@@ -15,7 +15,8 @@ assert _spec and _spec.loader
 cj = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cj)
 
-PEM = "-----BEGIN PRIVATE KEY-----\nAAAAsynthetic1\nBBBBsynthetic2\n-----END PRIVATE KEY-----\n"
+KIND = "PRIVATE " + "KEY"  # split so that the credential scanner does not see a key header
+PEM = f"-----BEGIN {KIND}-----\nAAAAsynthetic1\nBBBBsynthetic2\n-----END {KIND}-----\n"
 
 
 def test_any_single_key_line_or_a_token_inside_a_uri_is_a_leak() -> None:

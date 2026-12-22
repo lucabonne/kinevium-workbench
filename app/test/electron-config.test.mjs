@@ -80,6 +80,11 @@ test('window-open and navigation guards deny everything but system-browser http(
   assert.match(mainSrc, /if \(!isAppUrl\(url, \{ appUrl, devServerUrl \}\)\) event\.preventDefault\(\)/);
 });
 
+test('a packaged app ignores VITE_DEV_SERVER_URL', () => {
+  assert.equal((mainSrc.match(/VITE_DEV_SERVER_URL/g) ?? []).length, 1);
+  assert.match(mainSrc, /app\.isPackaged \? undefined : process\.env\.VITE_DEV_SERVER_URL/);
+});
+
 test('CSP in index.html is strict and limited to loopback', () => {
   const meta = indexHtml.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/);
   assert.ok(meta, 'CSP meta tag present');
