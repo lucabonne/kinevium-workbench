@@ -10,8 +10,9 @@ Design §23.2 item 4 and §17.2. Draft updated on 2026-12-22. No maintainer has 
 
 | Field | Value |
 |---|---|
-| Commit | `b9b22a1` ([PR #36](https://github.com/lucabonne/kinevium-workbench/pull/36), not merged yet) on top of `main` `3d0a8c8` |
+| Commit | `d8731c1` ([PR #36](https://github.com/lucabonne/kinevium-workbench/pull/36), not merged yet) on top of `main` `3d0a8c8` |
 | Last passing `main` commit | `3d0a8c8` (merge of PR #35): all checks passed, including `ci-ok` and `security-ok` |
+| CI run on `d8731c1` | [51008764975](https://github.com/lucabonne/kinevium-workbench/actions/runs/51008764975): all checks passed, including the four core jobs, the real keyring test and the journald scan |
 | CI run on `b9b22a1` | [51007702882](https://github.com/lucabonne/kinevium-workbench/actions/runs/51007702882): failed. The `app` job passed. The leak scanner flagged a synthetic key header in a new test, which failed lint and the core jobs; fixed in the next commit |
 | CI run on `bf6a169` | [CI 50899187222](https://github.com/lucabonne/kinevium-workbench/actions/runs/50899187222): lint, four core jobs (humble and jazzy, x86_64 and aarch64), app with Electron e2e, `ci-ok`: success |
 | Security run on `bf6a169` | [Security 50899183128](https://github.com/lucabonne/kinevium-workbench/actions/runs/50899183128): all jobs success (npm audit is report-only) |
@@ -35,7 +36,7 @@ A status is `Passed` only where a completed CI run can be cited. All 13 original
 | P0-06 | Restricted Git reads | [#6](https://github.com/lucabonne/kinevium-workbench/issues/6) | Passed | [P0-06](evidence/p0-06-e04.md) | Library level |
 | P0-07 | bwrap file grants | [#10](https://github.com/lucabonne/kinevium-workbench/issues/10) | Passed | [P0-07](evidence/p0-07-e05.md) | Single-file grant and marker launch passed (run 50904473750); hosted runners only |
 | P0-08 | Ubuntu library differences | [#13](https://github.com/lucabonne/kinevium-workbench/issues/13) | Passed | [P0-08](evidence/p0-08-e06.md) | `serve` is a stub |
-| P0-09 | Interactive pairing | [#11](https://github.com/lucabonne/kinevium-workbench/issues/11) | Passed | [P0-09](evidence/p0-09-e06.md) | journald scan passed on Humble x86_64, Jazzy x86_64 and Jazzy ARM64 (run 51007702882); Humble ARM64 pending |
+| P0-09 | Interactive pairing | [#11](https://github.com/lucabonne/kinevium-workbench/issues/11) | Passed | [P0-09](evidence/p0-09-e06.md) | journald scan passed on all four core jobs (run 51008764975) |
 | P0-10 | rosbags | [#14](https://github.com/lucabonne/kinevium-workbench/issues/14) | Passed | [P0-10](evidence/p0-10-e07.md) | Fallbacks recorded and tested (run 50906475636); reviewer to accept them |
 | P0-11 | Storage and network options | [#15](https://github.com/lucabonne/kinevium-workbench/issues/15) | Passed | [P0-11](evidence/p0-11-e07.md) | Zenoh availability recorded per combination (run 50904473750): bridge not in apt, rmw_zenoh_cpp available |
 | P0-12 | Desktop secrets | [#17](https://github.com/lucabonne/kinevium-workbench/issues/17) | Passed | [P0-12](evidence/p0-12-e04.md) | Real `gnome-keyring` in CI (run 51007702882); KWallet untested |
@@ -48,7 +49,7 @@ A status is `Passed` only where a completed CI run can be cited. All 13 original
 | # | Item | Evidence | Status |
 |---|---|---|---|
 | 1 | Threat model and trust boundaries | [Threat model](../security/threat-model.md), [P0-01](evidence/p0-01-e01.md) | Blocked: written, maintainer review missing |
-| 2 | Pairing prototype and negative tests; no secret in journald or files | [P0-09](evidence/p0-09-e06.md) | Passed for pairing and files; journald scan passed on Humble x86_64, Jazzy x86_64 and Jazzy ARM64 (run 51007702882); Humble ARM64 pending; `serve` does not exist yet |
+| 2 | Pairing prototype and negative tests; no secret in journald or files | [P0-09](evidence/p0-09-e06.md) | Passed for pairing and files; journald scan passed on all four core jobs (run 51008764975); `serve` does not exist yet |
 | 3 | Deny-by-default sandbox grants | [P0-07](evidence/p0-07-e05.md) | Passed at sandbox level: directory and single-file grants, traversal, symlink repointing, environment, descriptor, network and marker tests (`bf6a169`, run 50904473750). No consent UI. Hosted runners only |
 | 4 | Trust and exclusion schema, permission checks, approval binding, hardened Git, locking | [P0-05](evidence/p0-05-e04.md), [P0-06](evidence/p0-06-e04.md), `core/kinevium_core/test/test_trust_policy.py::test_approval_hash_replay_tamper_expiry_and_no_secret_storage` | Passed at library level (`bf6a169`; derived-data canaries run 50904473750); not wired into production |
 | 5 | Version and capability negotiation, read-only fallback | `core/kinevium_core/test/test_handshake.py::test_minor_mismatch_connects_read_only_and_refuses_mutating_commands`, `core/kinevium_core/test/test_handshake.py::test_major_mismatch_refused_with_clear_error_and_no_snapshot`, `core/kinevium_agent/test/test_pairing.py::test_protocol_negotiation_mixed_versions_and_unknown_commands` | Passed (`bf6a169`) |
