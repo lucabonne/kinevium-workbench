@@ -106,7 +106,8 @@ class WorkspaceSecurity:
         Plain ``trusted`` does not auto-enable evaluation: a human-approved,
         single-use approval bound to ``command`` and ``granted_paths`` is consumed
         first, and every mounted path must be covered by a live ``FileGrantBroker``
-        read grant (default deny).
+        read grant (default deny). The same check runs on every entry below a granted
+        directory; entries it denies are hidden inside the sandbox.
 
         The approval binds the *resolved* target of every input, so the requester
         must record ``os.path.realpath`` values in ``granted_paths``. Repointing a
@@ -117,10 +118,14 @@ class WorkspaceSecurity:
         # Resolve once: grant check, approval hash and mounts all use the same targets.
         resolved_paths = [Path(os.path.realpath(path)) for path in granted_paths]
         roots: list[Path] = []
-        for path in granted_paths:
-            decision = self._grants.check_access(client_id, path, "read")
-            if not decision.allowed:
-                raise WorkspaceAccessError(f"No file grant covers sandbox path: {decision.reason}")
+        for path, resolved in zip(granted_paths, resolved_paths, strict=True):
+            # The requested name must be allowed, and so must the exact target that is mounted.
+            for candidate in (path, resolved):
+                decision = self._grants.check_access(client_id, candidate, "read")
+                if not decision.allowed:
+                    raise WorkspaceAccessError(
+                        f"No file grant covers sandbox path: {decision.reason}"
+                    )
             grant = (
                 self._grants.get_grant(decision.grant_id) if decision.grant_id is not None else None
             )
@@ -149,5 +154,6 @@ class WorkspaceSecurity:
             base,
             granted_ro_paths=tuple(resolved_paths),
             allowed_roots=tuple(dict.fromkeys(roots)),
+            is_excluded=lambda path: not self._grants.check_access(client_id, path, "read").allowed,
         )
         return run_sandboxed(policy, command, bwrap_bin=bwrap_bin)
