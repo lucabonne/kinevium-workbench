@@ -68,6 +68,7 @@ from kinevium_agent.protocol import (
     ProtocolEnvelope,
     ProtocolError,
     negotiate_capabilities,
+    parse_timestamp,
     validate_command,
 )
 
@@ -1168,20 +1169,19 @@ class MtlsServer:
             return
 
         nonce = hello.get("nonce")
-        ts = hello.get("timestamp_s")
-        if (
-            not isinstance(nonce, str)
-            or len(nonce) < 16
-            or isinstance(ts, bool)
-            or not isinstance(ts, (int, float))
-        ):
+        ts: float | None
+        try:
+            ts = parse_timestamp(hello.get("timestamp_s"))
+        except ProtocolError:
+            ts = None
+        if not isinstance(nonce, str) or len(nonce) < 16 or ts is None:
             await _safe_send_json(
                 conn, {"type": "hello_ack", "accepted": False, "reason": "invalid_hello"}
             )
             await _safe_close(conn, code=4400, reason="invalid_hello")
             return
 
-        if abs(_now_epoch(now) - float(ts)) > MAX_HANDSHAKE_SKEW_S:
+        if abs(_now_epoch(now) - ts) > MAX_HANDSHAKE_SKEW_S:
             await _safe_send_json(
                 conn, {"type": "hello_ack", "accepted": False, "reason": "stale_timestamp"}
             )

@@ -163,7 +163,6 @@ _FORBIDDEN_SUBCOMMAND_FLAGS: dict[str, frozenset[str]] = {
     "log": frozenset({"-p", "--patch", "--ext-diff", "--textconv", "--show-signature"}),
 }
 
-_DIFF_HEADER_UNQUOTED_RE = re.compile(r"^diff --git a/(.+?) b/(.+)$")
 _DIFF_HEADER_PREFIX = "diff --git "
 _OCTAL_ESCAPE_RE = re.compile(r"\\([0-7]{3})")
 _INDEX_STAGE_RE = re.compile(r"^[0-3]:(.+)$")
@@ -305,6 +304,20 @@ def _checked_source(path: Path, root: Path) -> Path | None:
     if not (resolved.is_file() or resolved.is_dir()):
         raise UnsafeGitCommandError(f".git/{path.name} is not a regular file or directory")
     return resolved
+
+
+def _check_tree(root: Path, name: str) -> None:
+    """Refuse anything below ``root`` that could make Git read outside the repository."""
+
+    def refuse(exc: OSError) -> None:
+        raise UnsafeGitCommandError(f".git/{name} cannot be read safely") from exc
+
+    for directory, subdirs, files in os.walk(root, onerror=refuse):
+        for entry in (*subdirs, *files):
+            path = os.path.join(directory, entry)
+            mode = os.lstat(path).st_mode
+            if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                raise UnsafeGitCommandError(f".git/{name} contains a link or special file")
 
 
 def _read_repo_file(path: Path, max_bytes: int) -> bytes | None:
@@ -577,9 +590,19 @@ def _parse_two_quoted_paths(rest: str) -> tuple[str, str] | None:
     return (left[2:], right[2:])
 
 
+def _parse_unquoted_path(rest: str) -> str | None:
+    """Parse ``a/<path> b/<path>``; both paths are equal because renames are disabled.
+
+    Splitting at " b/" would be ambiguous, since a path may contain it.
+    """
+    size = (len(rest) - len("a/ b/")) // 2
+    path = rest[2 : 2 + size]
+    return path if path and rest == f"a/{path} b/{path}" else None
+
+
 def _extract_diff_section_paths(section: str) -> list[str] | None:
     """Extract all referenced repository paths from a single unified diff section."""
-    lines = section.splitlines()
+    lines = section.split("\n")
     if not lines or not lines[0].startswith(_DIFF_HEADER_PREFIX):
         return None
     header = lines[0]
@@ -591,17 +614,18 @@ def _extract_diff_section_paths(section: str) -> list[str] | None:
             return None
         paths.extend(parsed)
     else:
-        match = _DIFF_HEADER_UNQUOTED_RE.match(header)
-        if match is None:
+        path = _parse_unquoted_path(header[len(_DIFF_HEADER_PREFIX) :])
+        if path is None:
             return None
-        paths.extend([match.group(1), match.group(2)])
+        paths.append(path)
 
     for line in lines[1:]:
         if line.startswith("@@ "):
             break
         for prefix in _DIFF_METADATA_PREFIXES:
             if line.startswith(prefix):
-                candidate = line[len(prefix) :]
+                # Git ends these lines with a tab when the path contains a space.
+                candidate = line[len(prefix) :].removesuffix("\t")
                 if candidate == "/dev/null":
                     continue
                 if candidate.startswith('"'):
@@ -771,8 +795,18 @@ class HardenedGitReader:
             sources += [common_dir / name for name in ("objects", "refs", "packed-refs", "shallow")]
             for source in sources:
                 resolved = _checked_source(source, root)
-                if resolved is not None:
-                    (private / source.name).symlink_to(resolved)
+                if resolved is None:
+                    continue
+                if source.name in ("objects", "refs"):
+                    _check_tree(resolved, source.name)
+                if source.name == "objects":
+                    # These name object stores elsewhere, whose content Git would serve too.
+                    for alternates in ("alternates", "http-alternates"):
+                        if os.path.lexists(resolved / "info" / alternates):
+                            raise UnsafeGitCommandError(
+                                f".git/objects/info/{alternates} is not permitted"
+                            )
+                (private / source.name).symlink_to(resolved)
             exclude = _checked_source(common_dir / "info" / "exclude", root)
             if exclude is not None:
                 (private / "info").mkdir()
@@ -828,6 +862,12 @@ class HardenedGitReader:
         validated_args = _validate_args(subcommand, args)
         if self._is_excluded is not None and subcommand not in _METADATA_SUBCOMMANDS:
             raise ExcludedPathError(f"raw git {subcommand} output would bypass workspace policy")
+        # "<rev>:<path>" would reveal the object ID of an excluded path.
+        names_path = subcommand in ("rev-parse", "merge-base") and any(
+            ":" in arg or arg == "--stdin" for arg in validated_args
+        )
+        if self._is_excluded is not None and names_path:
+            raise ExcludedPathError("use rev_parse() for revisions that may name a path")
         return self._run_validated(subcommand, validated_args, input_bytes)
 
     def _run(

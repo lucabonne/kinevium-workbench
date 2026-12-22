@@ -225,6 +225,19 @@ def _read_lock_metadata_fd(fd: int) -> LockMetadata | None:
         return None
 
 
+class StaleLockError(RuntimeError):
+    """Raised when a crashed writer left metadata that was not reconciled yet."""
+
+    def __init__(self, canonical_resource: str, stale_lock: LockMetadata) -> None:
+        self.canonical_resource = canonical_resource
+        self.stale_lock = stale_lock
+        super().__init__(
+            f"Workspace resource {canonical_resource!r} was left locked by "
+            f"actor={stale_lock.actor!r} operation_id={stale_lock.operation_id!r} "
+            f"pid={stale_lock.pid}; reconcile it with inspect_stale_lock() first"
+        )
+
+
 def _write_lock_metadata_fd(fd: int, metadata: LockMetadata) -> None:
     payload = metadata.model_dump_json().encode("utf-8")
     os.ftruncate(fd, 0)
@@ -296,7 +309,11 @@ class WorkspaceWriterLock:
         return self._fd is not None
 
     def acquire(self) -> LockMetadata:
-        """Acquire the exclusive lock without blocking or raise ``WorkspaceBusyError``."""
+        """Acquire the exclusive lock without blocking.
+
+        Raises ``WorkspaceBusyError`` while another writer holds it, and ``StaleLockError`` when
+        a writer ended without releasing it: its operation must be reconciled first (D42).
+        """
         if self._fd is not None:
             raise RuntimeError("Lock instance is already held")
 
@@ -311,6 +328,11 @@ class WorkspaceWriterLock:
                     active = _read_lock_metadata_fd(fd)
                     raise WorkspaceBusyError(self._canonical_resource, active) from exc
                 raise
+
+            # Unreadable content means a crash while acquiring, before any operation started.
+            leftover = _read_lock_metadata_fd(fd)
+            if leftover is not None:
+                raise StaleLockError(self._canonical_resource, leftover)
 
             metadata = LockMetadata(
                 pid=os.getpid(),
@@ -362,12 +384,13 @@ def inspect_stale_lock(
     *,
     reconcile_callback: Callable[[LockMetadata], bool] | None = None,
 ) -> StaleLockReport:
-    """Inspect a lock file for dead-PID stale metadata without blindly stealing it.
+    """Inspect a lock file for stale metadata without blindly stealing it.
 
     A stale lock (unheld ``flock`` with leftover metadata) is never cleared
     automatically. Clearing happens only when ``reconcile_callback`` is supplied,
-    the recorded PID is no longer alive, and the callback explicitly returns
-    ``True`` confirming journal and workspace state reconciliation.
+    and it explicitly returns ``True`` confirming journal and workspace state
+    reconciliation. The free ``flock`` already proves that the writer ended;
+    ``pid_alive`` is informative only, because the system can reuse a PID.
     """
     canonical_resource, enclosing_root = resolve_canonical_lock_key(resource_path)
     store_dir = _ensure_lock_store_dir(lock_store_dir, enclosing_root)
@@ -414,7 +437,7 @@ def inspect_stale_lock(
 
             pid_alive = _is_pid_alive(meta.pid)
             cleared = False
-            if not pid_alive and reconcile_callback is not None and reconcile_callback(meta):
+            if reconcile_callback is not None and reconcile_callback(meta):
                 os.ftruncate(fd, 0)
                 os.fsync(fd)
                 cleared = True

@@ -63,6 +63,7 @@ from kinevium_agent.protocol import (
     CapabilityManifest,
     NegotiationResult,
     ProtocolEnvelope,
+    ProtocolError,
     negotiate_capabilities,
     validate_command,
 )
@@ -1037,6 +1038,12 @@ def test_protocol_negotiation_mixed_versions_and_unknown_commands() -> None:
     )
     decoded_env = ProtocolEnvelope.decode(raw_env)
     assert decoded_env.command == "graph.get_snapshot"
+
+    # NaN compares false with everything, so it must never reach a freshness check.
+    for bad_ts in ("NaN", "Infinity", "-Infinity", "1" + "0" * 400, "true", '"1"', "null"):
+        fields = json.loads(raw_env) | {"timestamp_s": "@"}
+        with pytest.raises(ProtocolError, match="timestamp_s"):
+            ProtocolEnvelope.decode(json.dumps(fields).replace('"@"', bad_ts))
 
     manifest_dict = base.to_dict()
     manifest_dict["future_manifest_field"] = 42
