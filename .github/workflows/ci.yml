@@ -165,6 +165,9 @@ jobs:
           PATH="/usr/bin:/bin:/usr/sbin:/sbin:${PATH}" \
             colcon test --packages-select kinevium_agent --event-handlers console_direct+
           colcon test-result --verbose
+      - name: Check that pairing secrets never reach journald (P0-06, KL-16)
+        timeout-minutes: 5
+        run: /usr/bin/python3 scripts/check_journald_secrets.py
       - name: Record agent compat report (P0-08)
         shell: bash
         run: |
@@ -312,12 +315,18 @@ jobs:
             exit 1
           fi
           node --test "${tests[@]}"
+      - name: Install gnome-keyring for the real keyring test (P0-12)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dbus gnome-keyring
       - name: Electron launch test (headless)
         shell: bash
         run: |
           set -euo pipefail
           # Fetch the Electron binary if the package manager skipped its download step.
           node -e "require('electron')" >/dev/null 2>&1 || node node_modules/electron/install.js
+          # A missing gnome-keyring must fail the job, not skip the real keyring test (P0-12).
+          export KINEVIUM_REQUIRE_KEYRING=1
           xvfb-run -a pnpm test:e2e
 
   ci-ok:
