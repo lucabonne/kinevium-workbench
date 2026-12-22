@@ -6,6 +6,7 @@ import multiprocessing
 import os
 import shutil
 import stat
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,7 @@ from kinevium_core.security import (
     inspect_stale_lock,
     resolve_canonical_lock_key,
 )
+from kinevium_core.security import trust as trust_mod
 
 
 class _ManualClock:
@@ -849,3 +851,72 @@ def test_stale_lock_requires_explicit_reconciliation(tmp_path: Path) -> None:
     assert not cleared.is_stale
     assert cleared.cleared
     assert lock_path.read_text(encoding="utf-8") == ""
+
+
+def test_replacement_directory_does_not_inherit_trust(tmp_path: Path) -> None:
+    """D67, T-010: a new directory that reuses the inode of a trusted one is untrusted."""
+    store = LocalTrustStore(tmp_path / "store")
+    workspace = tmp_path / "ws"
+    reused = 0
+    for _ in range(10):
+        workspace.mkdir()
+        inode = workspace.stat().st_ino
+        checkout_id, _state = store.get_workspace_trust(workspace)
+        store.set_state(checkout_id, "trusted", actor="alice")
+        assert store.get_workspace_trust(workspace) == (checkout_id, "trusted")
+        workspace.rmdir()
+        time.sleep(0.02)  # birth times have the resolution of the kernel tick
+        workspace.mkdir()
+        reused += workspace.stat().st_ino == inode
+        replacement_id, state = store.get_workspace_trust(workspace)
+        assert (replacement_id != checkout_id, state) == (True, "untrusted")
+        workspace.rmdir()
+    if reused == 0:
+        pytest.skip("this filesystem did not reuse an inode, so nothing was proven")
+
+
+def test_checkout_identity_depends_on_birth_time_and_fails_closed_without_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store_dir = tmp_path / "store"
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+
+    monkeypatch.setattr(trust_mod, "_directory_birth_time", lambda _fd: "1.000000001")
+    first = derive_checkout_id(workspace, store_dir)
+    assert derive_checkout_id(workspace, store_dir) == first
+    monkeypatch.setattr(trust_mod, "_directory_birth_time", lambda _fd: "1.000000002")
+    assert derive_checkout_id(workspace, store_dir) != first
+
+    # Without a birth time the identity, and so any trust, ends with the process.
+    monkeypatch.setattr(trust_mod, "_directory_birth_time", lambda _fd: None)
+    this_process = derive_checkout_id(workspace, store_dir)
+    assert derive_checkout_id(workspace, store_dir) == this_process
+    monkeypatch.setattr(trust_mod, "_PROCESS_NONCE", "another-process")
+    assert derive_checkout_id(workspace, store_dir) != this_process
+
+
+def _write_trust_records(store_dir: Path, prefix: str, count: int) -> None:
+    store = LocalTrustStore(store_dir)
+    for index in range(count):
+        store.set_state(f"{prefix}{index}", "trusted", actor="alice")
+        store.revoke(f"{prefix}{index}", actor="alice")
+
+
+def test_concurrent_trust_changes_are_not_lost(tmp_path: Path) -> None:
+    """A write from another process must never undo a revocation."""
+    store_dir = tmp_path / "store"
+    LocalTrustStore(store_dir)
+    context = multiprocessing.get_context("spawn")
+    workers = [
+        context.Process(target=_write_trust_records, args=(store_dir, prefix, 15))
+        for prefix in ("a", "b", "c")
+    ]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(timeout=60)
+        assert worker.exitcode == 0
+    store = LocalTrustStore(store_dir)
+    records = [store.get_record(f"{prefix}{i}") for prefix in "abc" for i in range(15)]
+    assert [record.state if record else None for record in records] == ["untrusted"] * 45

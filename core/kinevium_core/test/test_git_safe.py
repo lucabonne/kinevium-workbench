@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import os
+import shutil
 import socket
 import stat
+import subprocess
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 
@@ -267,6 +271,9 @@ def test_forbidden_subcommands_rejected(tmp_path: Path, subcommand: str) -> None
         ("cat-file", ["-p", "HEAD:filtered.evil"]),
         ("cat-file", ["--batch-command"]),
         ("log", ["--attr-source=HEAD"]),
+        ("diff", ["--outpu=/tmp/out"]),
+        ("status", ["--ignore-submodules=none"]),
+        ("status", ["--ignore-sub=none"]),
         ("status", ["ok\x00bad"]),
     ],
 )
@@ -300,31 +307,41 @@ def test_option_looking_refs_and_newline_injection_rejected(tmp_path: Path) -> N
 
 
 def test_config_hardening_edge_cases(tmp_path: Path) -> None:
-    # 1. Subsection containing '=' cannot be safely overridden with -c.
+    # 1. A subsection that cannot be expressed with -c is harmless: the config is not loaded.
     repo_eq = tmp_path / "repo_eq"
-    _fixture_mod.build_malicious_repo(repo_eq, tmp_path / "m_eq")
+    marker_eq = tmp_path / "marker_eq"
+    fixture_eq = _fixture_mod.build_malicious_repo(repo_eq, tmp_path / "m_eq")
     cfg = repo_eq / ".git" / "config"
-    cfg.write_text(cfg.read_text(encoding="utf-8") + '\n[filter "a=b"]\n\tclean = false\n')
-    with pytest.raises(UnsafeGitCommandError):
-        HardenedGitReader(repo_eq)
+    cfg.write_text(
+        cfg.read_text(encoding="utf-8") + f'\n[filter "a=b"]\n\tclean = touch {marker_eq}\n'
+    )
+    (repo_eq / ".gitattributes").write_text("* filter=a=b\n", encoding="utf-8")
+    (repo_eq / fixture_eq.tracked_file).write_text("changed\n", encoding="utf-8")
+    assert HardenedGitReader(repo_eq).status_porcelain()
+    assert not marker_eq.exists()
 
-    # 2. External include.path escapes repository root.
+    # 2. An include outside the repository is not followed.
     repo_inc = tmp_path / "repo_inc"
-    _fixture_mod.build_malicious_repo(repo_inc, tmp_path / "m_inc")
+    marker_inc = tmp_path / "marker_inc"
+    fixture_inc = _fixture_mod.build_malicious_repo(repo_inc, tmp_path / "m_inc")
     outside = tmp_path / "outside.gitconfig"
-    outside.write_text('[filter "hidden"]\n\tclean = false\n', encoding="utf-8")
+    outside.write_text(f'[filter "hidden"]\n\tclean = touch {marker_inc}\n', encoding="utf-8")
     cfg = repo_inc / ".git" / "config"
     cfg.write_text(cfg.read_text(encoding="utf-8") + f"\n[include]\n\tpath = {outside}\n")
-    with pytest.raises(UnsafeGitCommandError):
-        HardenedGitReader(repo_inc)
+    (repo_inc / ".gitattributes").write_text("* filter=hidden\n", encoding="utf-8")
+    (repo_inc / fixture_inc.tracked_file).write_text("changed\n", encoding="utf-8")
+    assert HardenedGitReader(repo_inc).status_porcelain()
+    assert not marker_inc.exists()
 
-    # 3. External core.worktree escapes repository root.
+    # 3. core.worktree cannot redirect reads to a directory outside the repository.
     repo_wt = tmp_path / "repo_wt"
-    _fixture_mod.build_malicious_repo(repo_wt, tmp_path / "m_wt")
+    fixture_wt = _fixture_mod.build_malicious_repo(repo_wt, tmp_path / "m_wt")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / fixture_wt.tracked_file).write_text("OUTSIDE_CANARY\n", encoding="utf-8")
     cfg = repo_wt / ".git" / "config"
-    cfg.write_text(cfg.read_text(encoding="utf-8") + f"\n[core]\n\tworktree = {tmp_path}\n")
-    with pytest.raises(UnsafeGitCommandError):
-        HardenedGitReader(repo_wt)
+    cfg.write_text(cfg.read_text(encoding="utf-8") + f"\n[core]\n\tworktree = {elsewhere}\n")
+    assert "OUTSIDE_CANARY" not in HardenedGitReader(repo_wt).diff("HEAD")
 
     # 4. Symlinked .git directory is rejected.
     repo_sym = tmp_path / "repo_sym"
@@ -477,7 +494,7 @@ def test_ast_linter_passes_on_repository() -> None:
 
 
 def test_config_added_after_construction_is_still_neutralised(tmp_path: Path) -> None:
-    """D59: the config denylist is rebuilt per run(), not computed once in __init__."""
+    """D59: config planted after construction is never loaded either."""
     repo = tmp_path / "repo_late"
     fixture = _fixture_mod.build_malicious_repo(repo, tmp_path / "m_late")
     reader = HardenedGitReader(repo)
@@ -547,3 +564,252 @@ def test_ast_linter_skips_third_party_python_trees(tmp_path: Path) -> None:
     violations = _linter_mod.scan_directory(tmp_path, tmp_path)
     assert any("scripts/tool.py" in v for v in violations)
     assert not any("node_modules" in v for v in violations)
+
+
+def _git(repo: Path, *args: str) -> str:
+    """Run plain, unhardened Git to build fixtures and to prove that attacks are live."""
+    env = {
+        "PATH": "/usr/local/bin:/usr/bin:/bin",
+        "HOME": "/nonexistent",
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_AUTHOR_NAME": "Test",
+        "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "Test",
+        "GIT_COMMITTER_EMAIL": "test@example.invalid",
+    }
+    done = subprocess.run(  # noqa: S603 - fixture setup with synthetic repositories
+        ["git", "-C", str(repo), *args],  # noqa: S607
+        env=env,
+        capture_output=True,
+        check=True,
+    )
+    return done.stdout.decode().strip()
+
+
+def _repo_with_filter_attribute(repo: Path, *init_args: str) -> Path:
+    repo.mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main", *init_args)
+    (repo / "f.txt").write_text("one\n", encoding="utf-8")
+    (repo / ".gitattributes").write_text("*.txt filter=pwn\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "init")
+    return repo
+
+
+def _payload(marker: Path) -> str:
+    return f'clean = "touch {marker} && cat"\n'
+
+
+def _append_config(git_dir: Path, text: str) -> None:
+    with (git_dir / "config").open("a", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+def _attack_quoted(repo: Path, marker: Path) -> None:
+    _append_config(repo / ".git", f'[filter "pwn"]\n\t{_payload(marker)}')
+
+
+def _attack_dotted_section(repo: Path, marker: Path) -> None:
+    _append_config(repo / ".git", f"[filter.pwn]\n\t{_payload(marker)}")
+
+
+def _attack_byte_order_mark(repo: Path, marker: Path) -> None:
+    config = repo / ".git" / "config"
+    original = config.read_bytes()
+    config.write_bytes(
+        b"\xef\xbb\xbf" + f'[filter "pwn"]\n\t{_payload(marker)}'.encode() + original
+    )
+
+
+def _attack_split_quoted_include(repo: Path, marker: Path) -> None:
+    (repo / ".git" / "evil.cfg").write_text(f'[filter "pwn"]\n\t{_payload(marker)}')
+    _append_config(repo / ".git", '[include]\n\tpath = ev""il.cfg\n')
+
+
+def _attack_commondir(repo: Path, marker: Path) -> None:
+    shutil.copytree(repo / ".git", repo / "alt")
+    _append_config(repo / "alt", f'[filter "pwn"]\n\t{_payload(marker)}')
+    (repo / ".git" / "commondir").write_text("../alt\n", encoding="utf-8")
+
+
+def _attack_worktree_config(repo: Path, marker: Path) -> None:
+    _append_config(repo / ".git", "[extensions]\n\tworktreeConfig = true\n")
+    (repo / ".git" / "config.worktree").write_text(f'[filter "pwn"]\n\t{_payload(marker)}')
+
+
+@pytest.mark.parametrize(
+    "attack",
+    [
+        _attack_quoted,
+        _attack_dotted_section,
+        _attack_byte_order_mark,
+        _attack_split_quoted_include,
+        _attack_commondir,
+        _attack_worktree_config,
+    ],
+)
+def test_repository_config_never_runs_commands(
+    tmp_path: Path, attack: Callable[[Path, Path], None]
+) -> None:
+    """Every way of spelling a filter in repository config is inert (T-001, D59)."""
+    marker = tmp_path / "marker"
+    repo = _repo_with_filter_attribute(tmp_path / "repo")
+    attack(repo, marker)
+    (repo / "f.txt").write_text("two\n", encoding="utf-8")
+
+    reader = HardenedGitReader(repo)
+    assert [entry.path for entry in reader.status_porcelain() if entry.code == " M"] == ["f.txt"]
+    assert "+two" in reader.diff("HEAD")
+    assert not marker.exists()
+
+    # Positive control: the same repository does run the command under plain Git.
+    _git(repo, "diff", "HEAD")
+    assert marker.exists()
+
+
+@pytest.mark.parametrize("vector", ["filter", "fsmonitor"])
+def test_embedded_repository_config_never_runs_commands(tmp_path: Path, vector: str) -> None:
+    marker = tmp_path / "marker"
+    outer = _repo_with_filter_attribute(tmp_path / "outer")
+    inner = _repo_with_filter_attribute(outer / "sub")
+    _git(outer, "add", "sub")
+    _git(outer, "commit", "-qm", "gitlink")
+    if vector == "filter":
+        _attack_quoted(inner, marker)
+    else:
+        script = tmp_path / "fsmonitor.sh"
+        script.write_text(f"#!/bin/sh\ntouch {marker}\n", encoding="utf-8")
+        script.chmod(stat.S_IRWXU)
+        _append_config(inner / ".git", f"[core]\n\tfsmonitor = {script}\n")
+    (inner / "f.txt").write_text("two\n", encoding="utf-8")
+
+    reader = HardenedGitReader(outer)
+    reader.status_porcelain()
+    reader.diff("HEAD")
+    assert not marker.exists()
+
+    _git(outer, "status")
+    assert marker.exists()
+
+
+def test_submodule_commit_changes_stay_visible(tmp_path: Path) -> None:
+    outer = _repo_with_filter_attribute(tmp_path / "outer")
+    inner = _repo_with_filter_attribute(outer / "sub")
+    _git(outer, "add", "sub")
+    _git(outer, "commit", "-qm", "gitlink")
+    (inner / "f.txt").write_text("two\n", encoding="utf-8")
+    _git(inner, "commit", "-qam", "second")
+
+    reader = HardenedGitReader(outer)
+    assert [entry.path for entry in reader.status_porcelain()] == ["sub"]
+    assert "+Subproject commit" in reader.diff("HEAD")
+
+
+def test_repository_files_may_not_point_outside_the_repository(tmp_path: Path) -> None:
+    victim = _repo_with_filter_attribute(tmp_path / "victim")
+    for name in ("objects", "refs", "index"):
+        repo = _repo_with_filter_attribute(tmp_path / f"repo_{name}")
+        target = repo / ".git" / name
+        if target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+        target.symlink_to(victim / ".git" / name)
+        with pytest.raises(UnsafeGitCommandError, match="escapes repository root"):
+            HardenedGitReader(repo)
+
+    repo = _repo_with_filter_attribute(tmp_path / "repo_commondir")
+    (repo / ".git" / "commondir").write_text(f"{victim}/.git\n", encoding="utf-8")
+    with pytest.raises(UnsafeGitCommandError, match="escapes repository root"):
+        HardenedGitReader(repo)
+
+    for name in ("HEAD", "config"):
+        repo = _repo_with_filter_attribute(tmp_path / f"repo_fifo_{name}")
+        (repo / ".git" / name).unlink()
+        os.mkfifo(repo / ".git" / name)
+        with pytest.raises(UnsafeGitCommandError, match="not a regular file"):
+            HardenedGitReader(repo)
+
+
+def test_ordinary_repository_layouts_match_plain_git(tmp_path: Path) -> None:
+    """The private Git directory must not change what an honest repository reports."""
+    packed = _repo_with_filter_attribute(tmp_path / "packed")
+    _git(packed, "tag", "v1")
+    _git(packed, "gc", "-q")
+    _git(packed, "checkout", "-q", "--detach")
+
+    sha256 = _repo_with_filter_attribute(tmp_path / "sha256", "--object-format=sha256")
+
+    split_index = _repo_with_filter_attribute(tmp_path / "split")
+    _git(split_index, "update-index", "--split-index")
+
+    separate = _repo_with_filter_attribute(tmp_path / "separate")
+    (separate / ".git").rename(separate / ".bare")
+    (separate / ".git").write_text("gitdir: ./.bare\n", encoding="utf-8")
+    (separate / ".bare" / "info" / "exclude").write_text(".bare/\n", encoding="utf-8")
+
+    mode_blind = _repo_with_filter_attribute(tmp_path / "mode_blind")
+    _git(mode_blind, "config", "core.fileMode", "false")
+    (mode_blind / "f.txt").chmod(0o755)
+
+    for repo in (packed, sha256, split_index, separate, mode_blind):
+        (repo / "new.txt").write_text("new\n", encoding="utf-8")
+        reader = HardenedGitReader(repo)
+        head = _git(repo, "rev-parse", "HEAD")
+        assert reader.rev_parse("HEAD") == head, repo.name
+        assert [commit.sha for commit in reader.log()] == [head], repo.name
+        assert [(e.code, e.path) for e in reader.status_porcelain()] == [("??", "new.txt")]
+        assert reader.read_blob("HEAD:f.txt") == b"one\n", repo.name
+
+    unborn = tmp_path / "unborn"
+    unborn.mkdir()
+    _git(unborn, "init", "-q")
+    assert HardenedGitReader(unborn).status_porcelain() == []
+
+
+def test_unsupported_repository_formats_are_refused(tmp_path: Path) -> None:
+    for name, setting in (("reftable", "refStorage = reftable"), ("future", "somethingNew = 1")):
+        repo = _repo_with_filter_attribute(tmp_path / name)
+        _git(repo, "config", "core.repositoryformatversion", "1")
+        _append_config(repo / ".git", f"[extensions]\n\t{setting}\n")
+        with pytest.raises(UnsafeGitCommandError, match="unsupported repository"):
+            HardenedGitReader(repo)
+
+
+def test_exclusions_cannot_be_bypassed_with_object_ids_or_odd_specs(tmp_path: Path) -> None:
+    """T-004: content is only reachable through a commit and a path that was checked."""
+    repo = _repo_with_filter_attribute(tmp_path / "repo")
+    (repo / "secrets").mkdir()
+    old_ids = []
+    for value in ("CANARY_ONE", "CANARY_TWO", "CANARY_THREE"):
+        (repo / "secrets" / "plain.txt").write_text(f"{value}\n", encoding="utf-8")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", f"add {value} a:b")
+        old_ids.append(_git(repo, "rev-parse", "HEAD:secrets/plain.txt"))
+    subtree = _git(repo, "rev-parse", "HEAD:secrets")
+    _git(repo, "tag", "blobtag", old_ids[0])
+
+    reader = HardenedGitReader(repo, is_excluded=lambda path: path.startswith("secrets/"))
+    attempts: list[Callable[[], object]] = [
+        lambda: reader.read_blob(old_ids[0]),
+        lambda: reader.read_blob("blobtag"),
+        lambda: reader.read_blob(f"{subtree}:plain.txt"),
+        lambda: reader.read_blob("HEAD^{/a:b}:secrets/plain.txt"),
+        lambda: reader.read_blob(":secrets/plain.txt"),
+        lambda: reader.diff(old_ids[0], old_ids[1]),
+        lambda: reader.diff("blobtag", old_ids[2]),
+        lambda: reader.diff(subtree, "HEAD"),
+        lambda: reader.list_tree(subtree),
+        lambda: reader.run("cat-file", ["blob", old_ids[0]]),
+        lambda: reader.run("diff", [old_ids[0], old_ids[1]]),
+        lambda: reader.run("log", ["-u"]),
+        lambda: reader.run("ls-tree", ["-r", "HEAD"]),
+        lambda: reader.run("rev-list", ["--objects", "HEAD"]),
+    ]
+    for index, attempt in enumerate(attempts):
+        with pytest.raises((ExcludedPathError, GitExecutionError)):
+            pytest.fail(f"attempt {index} returned {attempt()!r}")
+
+    assert reader.read_blob("HEAD^{/a:b}:f.txt") == b"one\n"
+    assert "CANARY" not in reader.diff("HEAD~1", "HEAD")

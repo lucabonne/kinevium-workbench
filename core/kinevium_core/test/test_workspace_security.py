@@ -158,3 +158,61 @@ def test_grant_broker_must_match_checkout(tmp_path: Path) -> None:
     other = FileGrantBroker("chk_other", ExclusionPolicy.with_defaults(), workspace_root=ws)
     with pytest.raises(ValueError):
         WorkspaceSecurity(ws, store, other, ApprovalBroker())
+
+
+def test_directory_grant_applies_exclusions_and_mounts_only_resolved_targets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    security, store, grants, approvals, ws, checkout_id = _setup(tmp_path)
+    (ws / ".env").write_text("SYNTHETIC\n", encoding="utf-8")
+    link = ws / "current.py"
+    link.symlink_to(ws / "launch.py")
+    captured: list[SandboxPolicy] = []
+
+    def fake_run(policy: SandboxPolicy, cmd: Any, **_kw: Any) -> SandboxResult:
+        captured.append(policy)
+        return SandboxResult(returncode=0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(workspace_mod, "run_sandboxed", fake_run)
+    store.set_state(checkout_id, "trusted", actor="alice")
+    grants.grant(client_id="alice", scope_kind="resource", allowed_roots=[ws], mode="read")
+
+    command = ["/usr/bin/true"]
+    approval = _approve(approvals, checkout_id, command, [ws])
+    security.run_launch_eval(**_call_kwargs(approval.approval_id, command, [ws]))
+    is_excluded = captured[0].is_excluded
+    assert is_excluded is not None
+    assert is_excluded(ws / ".env") is True
+    assert is_excluded(ws / "launch.py") is False
+
+    # A symlinked input is mounted as its approved target, never through the link.
+    approval = _approve(approvals, checkout_id, command, [ws / "launch.py"])
+    security.run_launch_eval(**_call_kwargs(approval.approval_id, command, [link]))
+    assert captured[1].granted_ro_paths == (ws / "launch.py",)
+
+
+def test_symlink_repointed_after_resolution_cannot_mount_an_ungranted_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The grant is checked on the exact file that is mounted, not on the link's new target."""
+    security, store, grants, approvals, ws, checkout_id = _setup(tmp_path)
+    ungranted = tmp_path / "ungranted.py"
+    ungranted.write_text("x\n", encoding="utf-8")
+    link = ws / "current.py"
+    link.symlink_to(ungranted)
+    store.set_state(checkout_id, "trusted", actor="alice")
+    grants.grant(client_id="alice", scope_kind="resource", allowed_roots=[ws], mode="read")
+    command = ["/usr/bin/true"]
+    approval = _approve(approvals, checkout_id, command, [ungranted])
+
+    real_check = grants.check_access
+
+    def check_after_repointing(client_id: str, path: Any, mode: Any, **kwargs: Any) -> Any:
+        link.unlink()
+        link.symlink_to(ws / "launch.py")
+        return real_check(client_id, path, mode, **kwargs)
+
+    monkeypatch.setattr(grants, "check_access", check_after_repointing)
+    monkeypatch.setattr(workspace_mod, "run_sandboxed", lambda *a, **k: pytest.fail("mounted"))
+    with pytest.raises(WorkspaceAccessError):
+        security.run_launch_eval(**_call_kwargs(approval.approval_id, command, [link]))

@@ -9,11 +9,14 @@ Trust is strictly local user policy keyed by ``CheckoutId`` inside a private
 
 from __future__ import annotations
 
+import ctypes
+import fcntl
 import hashlib
 import os
 import secrets
 import stat
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -59,8 +62,17 @@ TRUSTED_WITH_INTEGRATIONS_ALLOWED_OPERATIONS: frozenset[str] = (
 
 _SALT_FILENAME = "checkout_salt"
 _TRUST_STORE_FILENAME = "trust.json"
+_TRUST_LOCK_FILENAME = "trust.lock"
 _SALT_BYTES = 32
 _MAX_STORE_BYTES = 4 * 1024 * 1024  # 4 MiB safety bound
+
+# statx(2), which the Python standard library does not expose.
+_AT_EMPTY_PATH = 0x1000
+_STATX_BTIME = 0x800
+_STATX_STRUCT_BYTES = 256
+_STATX_BTIME_OFFSET = 0x50
+# Stands in for a missing birth time: trust then lasts for this process only.
+_PROCESS_NONCE = secrets.token_hex(16)
 
 
 class TrustViolationError(PermissionError):
@@ -209,23 +221,47 @@ def _load_or_create_salt(store_dir: Path) -> bytes:
     return new_salt
 
 
+def _directory_birth_time(fd: int) -> str | None:
+    """Return the creation time of an open directory, or None if it is not recorded."""
+    statx = getattr(ctypes.CDLL(None, use_errno=True), "statx", None)
+    if statx is None:
+        return None
+    buf = ctypes.create_string_buffer(_STATX_STRUCT_BYTES)
+    if statx(fd, b"", _AT_EMPTY_PATH, _STATX_BTIME, buf) != 0:
+        return None
+    if not ctypes.c_uint32.from_buffer(buf, 0).value & _STATX_BTIME:
+        return None
+    seconds = ctypes.c_int64.from_buffer(buf, _STATX_BTIME_OFFSET).value
+    nanoseconds = ctypes.c_uint32.from_buffer(buf, _STATX_BTIME_OFFSET + 8).value
+    return f"{seconds}.{nanoseconds:09d}"
+
+
 def derive_checkout_id(workspace_root: Path, local_store_dir: Path) -> str:
     """Derive a local ``CheckoutId`` from physical directory identity and local salt.
 
     Canonicalizes ``workspace_root`` via ``os.path.realpath`` and hashes
-    ``(st_dev, st_ino)`` together with a persistent random salt stored in
+    ``(st_dev, st_ino, birth time)`` together with a persistent random salt stored in
     ``0700``/``0600`` under ``local_store_dir`` (never inside the workspace).
+    Filesystems reuse inode numbers, so the birth time is what separates a directory from
+    one that later replaces it. Where a filesystem records none, the identity (and so any
+    trust) is only valid within the current process.
     Path aliases resolving to the same physical directory share the exact same
     ``CheckoutId``, while clones or copies receive a distinct identity.
     """
     real_root = os.path.realpath(os.fspath(workspace_root))
-    st = os.stat(real_root)
-    if not stat.S_ISDIR(st.st_mode):
-        raise ValueError(f"workspace_root is not an existing directory: {workspace_root}")
+    try:
+        fd = os.open(real_root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except NotADirectoryError as exc:
+        raise ValueError(f"workspace_root is not an existing directory: {workspace_root}") from exc
+    try:
+        st = os.fstat(fd)
+        birth_time = _directory_birth_time(fd) or f"process:{_PROCESS_NONCE}"
+    finally:
+        os.close(fd)
 
     store_dir = _ensure_private_store_dir(local_store_dir, forbidden_root=Path(real_root))
     salt = _load_or_create_salt(store_dir)
-    identity_bytes = f"{st.st_dev}:{st.st_ino}".encode()
+    identity_bytes = f"{st.st_dev}:{st.st_ino}:{birth_time}".encode()
     digest = hashlib.sha256(salt + b"\x00" + identity_bytes).hexdigest()
     return f"chk_{digest}"
 
@@ -275,6 +311,17 @@ class LocalTrustStore:
     def register_revocation_callback(self, callback: Callable[[str], None]) -> None:
         """Register a callback invoked with ``checkout_id`` on trust revocation."""
         self._revocation_callbacks.append(callback)
+
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        """Serialise read-modify-write across processes, so no decision is lost."""
+        flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC
+        fd = os.open(self._store_dir / _TRUST_LOCK_FILENAME, flags, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
 
     def _load(self) -> dict[str, TrustRecord]:
         if not (self._store_path.exists() or self._store_path.is_symlink()):
@@ -330,8 +377,6 @@ class LocalTrustStore:
         if state not in VALID_TRUST_STATES:
             raise ValueError(f"Invalid trust state: {state!r}")
 
-        records = self._load()
-        previous = records.get(checkout_id)
         record = TrustRecord(
             checkout_id=checkout_id,
             state=state,
@@ -339,8 +384,11 @@ class LocalTrustStore:
             updated_by=actor,
             reason=reason,
         )
-        records[checkout_id] = record
-        self._save(records)
+        with self._locked():
+            records = self._load()
+            previous = records.get(checkout_id)
+            records[checkout_id] = record
+            self._save(records)
 
         if state == "untrusted" or (
             previous is not None
@@ -363,7 +411,6 @@ class LocalTrustStore:
         if not actor:
             raise ValueError("actor must be non-empty")
 
-        records = self._load()
         record = TrustRecord(
             checkout_id=checkout_id,
             state="untrusted",
@@ -371,7 +418,9 @@ class LocalTrustStore:
             updated_by=actor,
             reason=reason,
         )
-        records[checkout_id] = record
-        self._save(records)
+        with self._locked():
+            records = self._load()
+            records[checkout_id] = record
+            self._save(records)
         self._notify_revoked(checkout_id)
         return record

@@ -172,6 +172,10 @@ _MINIMAL_PROBE_ENV: dict[str, str] = {
     "LC_ALL": "C",
 }
 _STDIO_READ_CHUNK = 65_536
+
+# Bounds for scanning a granted directory; beyond them the grant must be narrower.
+_MAX_SCANNED_ENTRIES = 20_000
+_MAX_HIDDEN_PATHS = 512
 _PROBE_TIMEOUT_S = 5.0
 
 
@@ -246,6 +250,9 @@ class SandboxPolicy:
     cpu_limit_s: int | None = 10
     nofile_limit: int | None = 64
     allow_hardlinks: bool = False
+    # Called with every granted path and every entry below a granted directory. Excluded
+    # granted paths are refused; excluded entries are hidden inside the sandbox.
+    is_excluded: Callable[[Path], bool] | None = None
 
 
 def _is_positive_int(value: object) -> bool:
@@ -489,6 +496,9 @@ def _validate_granted_paths(
         ):
             raise SandboxPolicyError(f"Granted path escapes allowed_roots: {raw} -> {resolved}")
 
+        if policy.is_excluded is not None and policy.is_excluded(resolved):
+            raise SandboxPolicyError(f"Granted path is excluded by policy: {resolved}")
+
         if resolved in _PROTECTED_SANDBOX_TARGETS:
             raise SandboxPolicyError(f"Granted path cannot shadow sandbox root entry: {resolved}")
 
@@ -509,6 +519,60 @@ def _validate_granted_paths(
         snapshot.append((resolved, st.st_dev, st.st_ino))
 
     return granted_mounts, snapshot
+
+
+def _find_hidden_entries(
+    policy: SandboxPolicy, granted_mounts: Sequence[Path]
+) -> list[tuple[Path, bool]]:
+    """Return ``(path, is_dir)`` for entries below granted directories that must stay hidden.
+
+    A directory mount would otherwise expose everything in it. Hidden are credential-like
+    names, paths excluded by policy, Git metadata (history can hold excluded files), hard
+    links and special files such as sockets. Symlinks need no mask: inside the sandbox they
+    only resolve to paths that are mounted, and those are scanned themselves.
+
+    The scan runs once, before the spawn. A file that another process creates in a granted
+    directory afterwards is visible for the rest of that (time-limited) run.
+    """
+    hidden: list[tuple[Path, bool]] = []
+    scanned = 0
+    pending = [mount for mount in granted_mounts if mount.is_dir()]
+    while pending:
+        directory = pending.pop()
+        try:
+            with os.scandir(directory) as iterator:
+                entries = [
+                    (Path(entry.path), entry.stat(follow_symlinks=False)) for entry in iterator
+                ]
+        except OSError as exc:
+            raise SandboxPolicyError(f"Cannot inspect granted directory: {directory}") from exc
+        for path, info in entries:
+            scanned += 1
+            if scanned > _MAX_SCANNED_ENTRIES:
+                raise SandboxPolicyError(
+                    f"Granted directories hold more than {_MAX_SCANNED_ENTRIES} entries; "
+                    "grant a narrower path"
+                )
+            if stat.S_ISLNK(info.st_mode):
+                continue
+            is_dir = stat.S_ISDIR(info.st_mode)
+            is_file = stat.S_ISREG(info.st_mode)
+            if (
+                not (is_dir or is_file)
+                or path.name == ".git"
+                or _is_sensitive_path(path)
+                or (is_file and info.st_nlink > 1 and not policy.allow_hardlinks)
+                or (policy.is_excluded is not None and policy.is_excluded(path))
+            ):
+                hidden.append((path, is_dir))
+                if len(hidden) > _MAX_HIDDEN_PATHS:
+                    raise SandboxPolicyError(
+                        f"Granted directories hold more than {_MAX_HIDDEN_PATHS} excluded "
+                        "entries; grant a narrower path"
+                    )
+            elif is_dir:
+                pending.append(path)
+    return hidden
 
 
 def _resolve_working_dir(
@@ -603,6 +667,14 @@ def build_bwrap_argv(
     for granted_path in granted_mounts:
         granted_str = str(granted_path)
         argv.extend(["--ro-bind", granted_str, granted_str])
+
+    # Masks come after every bind, so an overlapping grant cannot uncover a hidden entry.
+    for hidden_path, is_dir in _find_hidden_entries(policy, granted_mounts):
+        hidden_str = str(hidden_path)
+        if is_dir:
+            argv.extend(["--tmpfs", hidden_str, "--remount-ro", hidden_str])
+        else:
+            argv.extend(["--ro-bind", "/dev/null", hidden_str])
 
     # bwrap's root and /dev are writable tmpfs mounts with no size limit. Seal both
     # (non-recursive, after all mounts exist) so bounded /tmp is the only scratch.

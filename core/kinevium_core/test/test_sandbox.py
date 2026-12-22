@@ -742,3 +742,120 @@ print(json.dumps(report))
     assert set(report["writes"].values()) == {errno.EROFS}, report["writes"]
     assert report["dev_null_write"] == "ok"
     assert report["tmp_write"] == "ok"
+
+
+def test_symlink_to_a_credential_file_is_refused(tmp_path: Path) -> None:
+    """The resolved target decides, not the harmless name that was requested."""
+    target = tmp_path / "id_ed25519"
+    target.write_text("synthetic\n", encoding="utf-8")
+    link = tmp_path / "notes.txt"
+    link.symlink_to(target)
+    with pytest.raises(SandboxPolicyError, match="Sensitive resolved granted path"):
+        build_bwrap_argv(
+            SandboxPolicy(granted_ro_paths=(link,)), ["/usr/bin/true"], "/usr/bin/bwrap"
+        )
+
+
+def _workspace_with_secrets(root: Path) -> list[str]:
+    """Create a workspace holding one canary per kind of file that must stay hidden."""
+    (root / "launch").mkdir(parents=True)
+    (root / "launch" / "robot.launch.py").write_text("VISIBLE\n", encoding="utf-8")
+    hidden = {
+        ".env": "CANARY_ENV",
+        "launch/.env.local": "CANARY_NESTED_ENV",
+        "keys/server.key": "CANARY_KEY",
+        ".ssh/config": "CANARY_SSH",
+        ".git/config": "CANARY_GIT",
+        "private/plan.txt": "CANARY_POLICY",
+    }
+    for name, canary in hidden.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"{canary}\n", encoding="utf-8")
+    (root / "outside.txt").write_text("CANARY_HARDLINK\n", encoding="utf-8")
+    os.link(root / "outside.txt", root / "launch" / "hardlink.txt")
+    (root / "launch" / "alias.txt").symlink_to(root / ".env")
+    return [*hidden.values(), "CANARY_HARDLINK"]
+
+
+def test_real_bwrap_directory_grant_hides_excluded_entries(tmp_path: Path) -> None:
+    """T-005: granting a folder must not expose the secrets inside it."""
+    probe = probe_bwrap_isolation()
+    if not probe.available:
+        _bwrap_unavailable(probe.reason)
+    ws = tmp_path / "ws"
+    canaries = _workspace_with_secrets(ws)
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(str(ws / "agent.sock"))
+    listener.listen(1)
+
+    script = """
+import json, os, socket, sys
+root, found, readable = sys.argv[1], "", []
+for base, _dirs, names in os.walk(root):
+    for name in names:
+        path = os.path.join(base, name)
+        try:
+            with open(path) as handle:
+                found += handle.read()
+            readable.append(os.path.relpath(path, root))
+        except OSError:
+            pass
+client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+try:
+    client.connect(os.path.join(root, "agent.sock"))
+    connected = True
+except OSError:
+    connected = False
+writable = []
+for name in ("keys", ".ssh", ".git", "private", "launch"):
+    try:
+        open(os.path.join(root, name, "new"), "w").close()
+        writable.append(name)
+    except OSError:
+        pass
+print(json.dumps({"text": found, "readable": readable, "sock": connected, "writable": writable}))
+"""
+    # An overlapping second grant must not uncover what the first one hides.
+    policy = SandboxPolicy(
+        granted_ro_paths=(ws, ws / "launch"),
+        is_excluded=lambda path: path.name == "private",
+    )
+    try:
+        result = run_sandboxed(policy, [SANDBOX_PYTHON, "-I", "-c", script, str(ws)])
+    finally:
+        listener.close()
+    assert result.returncode == 0, result.stderr
+    seen = json.loads(result.stdout)
+    assert "VISIBLE" in seen["text"]
+    assert [canary for canary in canaries if canary in seen["text"]] == []
+    assert seen["readable"] == ["launch/robot.launch.py"]
+    assert seen["sock"] is False
+    assert seen["writable"] == []
+
+    # Positive control: the canaries are readable outside the sandbox.
+    assert (ws / ".env").read_text(encoding="utf-8") == "CANARY_ENV\n"
+
+
+def test_excluded_or_oversized_grants_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    for index in range(5):
+        (ws / f"{index}.key").write_text("synthetic\n", encoding="utf-8")
+
+    def build(**extra: Any) -> None:
+        policy = SandboxPolicy(granted_ro_paths=(ws,), **extra)
+        build_bwrap_argv(policy, ["/usr/bin/true"], "/usr/bin/bwrap")
+
+    build()
+    with pytest.raises(SandboxPolicyError, match="excluded by policy"):
+        build(is_excluded=lambda path: path == ws)
+    with monkeypatch.context() as patch:
+        patch.setattr("kinevium_core.sandbox.bwrap._MAX_SCANNED_ENTRIES", 4)
+        with pytest.raises(SandboxPolicyError, match="grant a narrower path"):
+            build()
+    monkeypatch.setattr("kinevium_core.sandbox.bwrap._MAX_HIDDEN_PATHS", 4)
+    with pytest.raises(SandboxPolicyError, match="grant a narrower path"):
+        build()

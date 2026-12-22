@@ -7,6 +7,7 @@ It deliberately does not de-duplicate operation IDs, so any re-send would be cou
 from __future__ import annotations
 
 import asyncio
+import os
 import stat
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -392,3 +393,35 @@ def test_journal_drops_torn_tail_but_refuses_corruption_and_second_writer(
         handle.write(b"not json\n")
     with pytest.raises(JournalError, match="corrupt"):
         OperationJournal(tmp_path)
+
+
+def test_journal_entry_is_synced_before_it_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D70: the caller may only send after the record would survive a power loss."""
+    journal = OperationJournal(tmp_path)
+    synced: list[int] = []
+    real_fsync = os.fsync
+
+    def recording_fsync(fd: int) -> None:
+        real_fsync(fd)
+        synced.append(journal.path.stat().st_size)
+
+    monkeypatch.setattr(os, "fsync", recording_fsync)
+    try:
+        operation_id = new_operation_id()
+        journal.create(operation_id, {"target_id": "target-a"})
+        assert synced == [journal.path.stat().st_size]
+
+        def failing_fsync(_fd: int) -> None:
+            raise OSError("disk error")
+
+        monkeypatch.setattr(os, "fsync", failing_fsync)
+        with pytest.raises(OSError, match="disk error"):
+            journal.transition(operation_id, "dispatched")
+        assert journal.get(operation_id).state == "requested"
+        with pytest.raises(JournalError):
+            journal.transition(operation_id, "dispatched")
+    finally:
+        monkeypatch.undo()
+        journal.close()

@@ -28,12 +28,6 @@ SKIP_DIR_NAMES = frozenset(
         ".mypy_cache",
         ".ruff_cache",
         ".pytest_cache",
-        "build",
-        "install",
-        "log",
-        "site",
-        "dist",
-        "release",
     }
 )
 
@@ -148,6 +142,25 @@ def _compile_patterns() -> tuple[tuple[str, re.Pattern[str]], ...]:
                 re.IGNORECASE,
             ),
         ),
+        # The same keys without quotes, as in env files and logs. Requiring a digit and no
+        # following call or attribute keeps ordinary code such as `auth_token = make()` out.
+        (
+            "kinevium_credential_marker",
+            re.compile(
+                rf"""\b(?:{kv_keys})\s*[:=]\s*(?=[A-Za-z_+/-]*[0-9])([A-Za-z0-9_+/-]{{16,}}=*)"""
+                r"""(?![\w.(\[])""",
+                re.IGNORECASE,
+            ),
+        ),
+        # What `kinevium-agent pair` prints: the QR code's URI and the token line.
+        (
+            "kinevium_pairing_secret",
+            re.compile(r"""kinevium-pair://[^\s"'<>]*[?&]tok=([^\s"'<>&]{8,})"""),
+        ),
+        (
+            "kinevium_pairing_secret",
+            re.compile(r"One-time token:[ \t]+([A-Za-z0-9_-]{16,})"),
+        ),
     )
 
 
@@ -219,7 +232,7 @@ def scan_text(
 
     for kind, pattern in SECRET_PATTERNS:
         for match in pattern.finditer(text):
-            if kind == "kinevium_credential_marker":
+            if kind.startswith("kinevium_"):
                 candidate = match.group(1)
                 if _is_placeholder(candidate):
                     continue
@@ -290,7 +303,7 @@ def _scan_file(
 def _iter_files(root: Path) -> list[Path]:
     result: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        # Always descend into .kinevium/ while skipping build/cache directories.
+        # Only tool caches are skipped: builds and logs are where secrets end up.
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIR_NAMES)
         for filename in sorted(filenames):
             result.append(Path(dirpath) / filename)

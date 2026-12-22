@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCANNER_PATH = REPO_ROOT / "scripts" / "check_credential_leaks.py"
 
@@ -229,3 +231,44 @@ def test_repository_itself_passes_credential_leak_check() -> None:
         check=False,
     )
     assert proc.returncode == 0, f"Unexpected leak findings:\n{proc.stderr}"
+
+
+_SYNTHETIC_TOKEN = "Zk3" + "q9" * 14
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "opened kinevium-pair://v1?fp=" + "a" * 64 + "&tok=" + _SYNTHETIC_TOKEN,
+        "One-time token:              " + _SYNTHETIC_TOKEN,
+        f"AUTH_TOKEN={_SYNTHETIC_TOKEN}",
+        f"pairing_token: {_SYNTHETIC_TOKEN}",
+    ],
+)
+def test_pairing_output_and_unquoted_tokens_are_found(line: str) -> None:
+    scanner = _load_scanner()
+    findings = scanner.scan_text(line, "agent.log")
+    assert findings
+    assert all(_SYNTHETIC_TOKEN not in finding.message for finding in findings)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "auth_token = token_urlsafe_32_bytes_long(32)",
+        "auth_token = settings_v2_production_defaults.token",
+        "AUTH_TOKEN=$KINEVIUM_AUTH_TOKEN",
+        "One-time token:              " + "x" * 32,
+        "kinevium-pair://v1?fp=<64hex>&tok=<token>",
+    ],
+)
+def test_code_and_placeholders_are_not_reported(line: str) -> None:
+    assert _load_scanner().scan_text(line, "docs.md") == []
+
+
+@pytest.mark.parametrize("directory", ["log", "build", "install", "dist", "release", "site"])
+def test_build_and_log_directories_are_scanned(tmp_path: Path, directory: str) -> None:
+    target = tmp_path / directory / "latest"
+    target.mkdir(parents=True)
+    (target / "agent.log").write_text(f"AUTH_TOKEN={_SYNTHETIC_TOKEN}", encoding="utf-8")
+    assert _load_scanner().scan_paths([tmp_path], base_dir=tmp_path)
