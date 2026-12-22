@@ -117,6 +117,17 @@ def is_cert_valid(cert_pem_or_der: bytes, now: datetime | None = None) -> bool:
     return not_before <= check_time < not_after
 
 
+def exceeds_max_validity(cert_pem_or_der: bytes) -> bool:
+    """Return True when a certificate lasts longer than the one year KINEVIUM allows (D57)."""
+    not_before, not_after = cert_validity_window(cert_pem_or_der)
+    return not_after - not_before > timedelta(days=CERT_VALIDITY_DAYS)
+
+
+def is_renewal_due(not_after: datetime, now: datetime | None = None) -> bool:
+    """Return True from ``RENEWAL_WINDOW_DAYS`` before ``not_after`` (D57)."""
+    return not_after - _utc_now(now) <= timedelta(days=RENEWAL_WINDOW_DAYS)
+
+
 def validate_private_dir(path: Path) -> None:
     """Verify ``path`` is a real owner-only (0700) directory, rejecting symlinks and bad UIDs."""
     try:
@@ -456,13 +467,9 @@ class CertStore:
     def needs_renewal(
         self,
         now: datetime | None = None,
-        *,
-        window_days: int = RENEWAL_WINDOW_DAYS,
     ) -> bool:
-        """Return True when the local identity expires within ``window_days`` (default 30)."""
-        info = self.load_identity()
-        check_time = _utc_now(now)
-        return (info.not_after - check_time) <= timedelta(days=window_days)
+        """Return True when the local identity has 30 days or less left."""
+        return is_renewal_due(self.load_identity().not_after, now)
 
     def prepare_renewal_candidate(
         self,
@@ -523,6 +530,8 @@ class CertStore:
         cert_pem = _to_pem_bytes(cert_pem_or_der)
         if not is_cert_valid(cert_pem, now=now):
             raise CertificateExpiredError("Cannot pin an expired or not-yet-valid certificate")
+        if exceeds_max_validity(cert_pem):
+            raise CertStoreError("Cannot pin a certificate valid for more than one year")
         fp = cert_fingerprint_sha256(cert_pem)
         state = self._load_state()
         if fp in state["revoked"]:
@@ -636,16 +645,36 @@ class CertStore:
         reason: str = "operator_revoked",
         now: datetime | None = None,
     ) -> None:
-        """Revoke a peer fingerprint, persist state, and invoke active revocation hooks."""
-        fp = normalize_fingerprint(fingerprint_hex)
+        """Revoke a peer fingerprint, persist state, and invoke active revocation hooks.
+
+        Certificates the peer renewed to are the same association, so they are revoked too.
+        """
         state = self._load_state()
-        state["peers"].pop(fp, None)
-        state["revoked"][fp] = {
-            "revoked_at": _utc_now(now).isoformat(),
-            "reason": reason,
-        }
+        chain = self._renewal_chain(state, normalize_fingerprint(fingerprint_hex))
+        for index, fp in enumerate(chain):
+            state["peers"].pop(fp, None)
+            entry = {"revoked_at": _utc_now(now).isoformat(), "reason": reason}
+            if index + 1 < len(chain):
+                entry["rotated_to"] = chain[index + 1]
+            state["revoked"][fp] = entry
         self._save_state(state)
-        self._notify_revoked(fp)
+        for fp in chain:
+            self._notify_revoked(fp)
+
+    @staticmethod
+    def _renewal_chain(state: dict[str, Any], fingerprint_hex: str) -> list[str]:
+        """Return ``fingerprint_hex`` followed by every certificate it was renewed to."""
+        chain = [fingerprint_hex]
+        while True:
+            entry = state["revoked"].get(chain[-1])
+            successor = entry.get("rotated_to") if isinstance(entry, dict) else None
+            if not isinstance(successor, str) or successor in chain:
+                return chain
+            chain.append(successor)
+
+    def current_peer_fingerprint(self, fingerprint_hex: str) -> str:
+        """Return the fingerprint a peer uses now, following its certificate renewals."""
+        return self._renewal_chain(self._load_state(), normalize_fingerprint(fingerprint_hex))[-1]
 
     def rotate_peer_pin(
         self,
@@ -663,6 +692,8 @@ class CertStore:
             raise CertStoreError("Replacement peer certificate must differ from the old pin")
         if not is_cert_valid(new_pem, now=now):
             raise CertificateExpiredError("Replacement peer certificate is not currently valid")
+        if exceeds_max_validity(new_pem):
+            raise CertStoreError("Replacement peer certificate is valid for more than one year")
 
         state = self._load_state()
         if old_fp in state["revoked"]:
@@ -680,6 +711,7 @@ class CertStore:
         state["revoked"][old_fp] = {
             "revoked_at": check_time.isoformat(),
             "reason": "rotated",
+            "rotated_to": new_fp,
         }
         state["peers"][new_fp] = {
             "cert_pem": new_pem.decode("ascii"),
@@ -762,6 +794,8 @@ async def perform_client_cert_renewal(
     client_store.verify_peer_cert(server_der, expected_fingerprint=server_fingerprint, now=now)
 
     current = client_store.load_identity()
+    if not is_renewal_due(current.not_after, now):
+        raise CertStoreError("Certificate renewal is not due yet")
     candidate = client_store.prepare_renewal_candidate(common_name, validity_days=validity_days)
 
     await conn.send_text(
@@ -838,6 +872,12 @@ async def handle_peer_cert_renewal(
         raise CertStoreError("Active connection has no authenticated client certificate")
     old_fp = server_store.verify_peer_cert(peer_der, now=now)
 
+    if not is_renewal_due(cert_validity_window(peer_der)[1], now):
+        await conn.send_text(
+            json.dumps({"type": "renew_prepare", "accepted": False, "reason": "not_due"})
+        )
+        raise CertStoreError("Renewal requested before the renewal window")
+
     claimed_old = str(request_msg.get("old_fingerprint", ""))
     claimed_new = str(request_msg.get("new_fingerprint", ""))
     new_cert_pem_raw = request_msg.get("new_cert_pem")
@@ -869,6 +909,12 @@ async def handle_peer_cert_renewal(
             json.dumps({"type": "renew_prepare", "accepted": False, "reason": "cert_invalid"})
         )
         raise CertificateExpiredError("Renewal certificate is expired or not yet valid")
+
+    if exceeds_max_validity(new_cert_pem):
+        await conn.send_text(
+            json.dumps({"type": "renew_prepare", "accepted": False, "reason": "cert_lifetime"})
+        )
+        raise CertStoreError("Renewal certificate is valid for more than one year")
 
     if server_store.is_revoked(actual_new_fp):
         await conn.send_text(

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 import {
   CREDENTIAL_CHANNELS,
@@ -301,6 +302,11 @@ test('only the app page itself counts as the app, not other local files or look-
   ]) {
     assert.equal(isAppUrl(url, opts), false, String(url));
   }
+  // Chromium and Node escape these characters differently in file URLs.
+  const odd = { appUrl: pathToFileURL('/opt/app [1]~x/dist/index.html').href };
+  assert.equal(isAppUrl('file:///opt/app%20[1]~x/dist/index.html', odd), true);
+  assert.equal(isAppUrl('file:///opt/app%20%5B1%5D%7Ex/dist/index.html#a', odd), true);
+  assert.equal(isAppUrl('file://host/opt/app%20[1]~x/dist/index.html', odd), false);
   const dev = { appUrl: APP_URL, devServerUrl: 'http://127.0.0.1:5173' };
   assert.equal(isAppUrl('http://127.0.0.1:5173/src/main.ts', dev), true);
   assert.equal(isAppUrl('http://127.0.0.1:51730/', dev), false);

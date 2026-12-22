@@ -215,7 +215,8 @@ def _handle_revoke(args: argparse.Namespace) -> int:
         if store is None:
             return 1
         fp = _resolve_peer(store, str(args.peer))
-        if store.is_revoked(fp):
+        # A renewed certificate is still the same peer: only stop when its latest one is revoked.
+        if store.is_revoked(store.current_peer_fingerprint(fp)):
             print(f"Peer {fp} is already revoked.")
             return 0
         store.revoke_peer(fp, reason="operator_revoked")

@@ -9,8 +9,8 @@ Runs the agent's pairing code inside real systemd units and scans the system jou
 3. The same sequence against an in-process server with DEBUG logging sent to the journal.
 
 The journal since the start of the run is then searched for the one-time tokens and the private
-keys. Each unit also writes a random marker; a run whose markers are not found fails, because
-then the search did not look at the right journal.
+keys. Each unit also writes a random marker before and after pairing; a run fails if either is not
+found, because then the search did not cover the whole pairing.
 
 Uses only synthetic identities in a temporary directory. Needs systemd and sudo, so it is meant
 for CI:  /usr/bin/python3 scripts/check_journald_secrets.py
@@ -134,11 +134,12 @@ def _pair_in_process(work: Path) -> str:
 
 def run_worker(mode: str, work: Path, marker: str) -> int:
     """Body of the systemd units. The token goes to an owner-only file, never to the journal."""
-    print(f"journald-check marker {marker}", file=sys.stderr, flush=True)
+    print(f"journald-check start {marker}", file=sys.stderr, flush=True)
     token = _pair_with_cli(work) if mode == "cli" else _pair_in_process(work)
     fd = os.open(work / f"{mode}.token", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(token)
+    print(f"journald-check end {marker}", file=sys.stderr, flush=True)
     return 0
 
 
@@ -181,7 +182,8 @@ def run_check(work: Path) -> dict[str, object]:
         if _run_unit(unit, worker) != 0:
             errors.append(f"the {mode} pairing unit failed; see its journal")
             continue
-        markers[f"{mode} marker"] = [f"journald-check marker {marker}"]
+        for edge in ("start", "end"):
+            markers[f"{mode} {edge} marker"] = [f"journald-check {edge} {marker}"]
         labelled[f"{mode} one-time token"] = [(work / f"{mode}.token").read_text("utf-8")]
         for side in ("server", "client"):
             pem = (work / f"{mode}-{side}" / "identity.key").read_text("utf-8")
@@ -193,7 +195,7 @@ def run_check(work: Path) -> dict[str, object]:
     errors += [f"not found in the journal: {label}" for label in missing]
     errors += [f"LEAKED to the journal: {label}" for label in leaked]
     return {
-        "ok": not errors and len(markers) == 2,
+        "ok": not errors and len(markers) == 4,
         "errors": errors,
         "journal_bytes_scanned": len(journal),
         "secrets_searched": sorted(labelled),

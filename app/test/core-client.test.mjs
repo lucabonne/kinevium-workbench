@@ -838,6 +838,24 @@ describe('Core restart never replays commands (P0-13 / E02, D70)', () => {
     }
   });
 
+  it('a new connection attempt marks unanswered commands as unconfirmed, and only a final status settles them', () => {
+    for (const interrupt of [
+      (c) => c.beginConnecting(),
+      (c) => c.hydrateFromStatus({ ...c.getSnapshot(), state: 'connecting' }),
+    ]) {
+      const client = new CoreClient();
+      client.handleHello(helloFor('1.0'));
+      client.applySnapshot({ msg_type: 'snapshot', stream_id: 's-a', seq: 1, model: makeModel(1) });
+      client.registerPendingOp({ operationId: 'op-1', cmdId: 'cmd-1', kind: 'request_ai_task', sentAt: 1 });
+      interrupt(client);
+      assert.equal(client.getSnapshot().unresolvedOps.length, 1);
+      client.applyAck({ msg_type: 'ack', cmd_id: 'cmd-1', operation_id: 'op-1', status: 'accepted' });
+      assert.equal(client.getSnapshot().unresolvedOps.length, 1);
+      client.applyAck({ msg_type: 'ack', cmd_id: 'cmd-1', operation_id: 'op-1', status: 'ok' });
+      assert.equal(client.getSnapshot().pendingOps[0].status, 'reconciled_completed');
+    }
+  });
+
   it('surfaces interrupted commands as unknown outcome and emits no command on resnapshot', () => {
     const client = new CoreClient();
     client.handleHello(helloFor('1.0'));
