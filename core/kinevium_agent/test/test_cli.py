@@ -208,6 +208,15 @@ def test_revoke_by_prefix_label_and_errors(
     assert "already revoked" in capsys.readouterr().out
 
 
+def test_revoke_with_a_renewed_peers_old_fingerprint_revokes_the_peer(tmp_path: Path) -> None:
+    agent, client, _a_fp, old_fp = _paired_state(tmp_path)
+    renewed = client.prepare_renewal_candidate("desktop")
+    agent.rotate_peer_pin(old_fp, renewed.cert_pem)
+    assert main(["revoke", old_fp, "--state-dir", str(agent.state_dir)]) == 0
+    assert agent.is_revoked(renewed.fingerprint_hex) is True
+    assert agent.list_peers() == []
+
+
 def test_revoke_refuses_subsequent_authenticated_connection(tmp_path: Path) -> None:
     agent, client, a_fp, c_fp = _paired_state(tmp_path)
     # A second, still-trusted desktop keeps the agent able to start its mTLS listener.

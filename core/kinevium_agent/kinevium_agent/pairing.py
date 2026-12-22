@@ -39,6 +39,7 @@ from kinevium_agent.certs import (
     CertStoreError,
     PinMismatchError,
     ensure_private_dir,
+    exceeds_max_validity,
     handle_peer_cert_renewal,
     is_cert_valid,
     normalize_fingerprint,
@@ -721,6 +722,16 @@ class PairingServer:
                 self._record_window_closed_if_needed()
                 return
 
+            if exceeds_max_validity(client_cert_pem):
+                self._window.record_pop_failure(client_id, "client_cert_lifetime")
+                self.failure_reasons.append("client_cert_lifetime")
+                await _safe_send_json(
+                    conn, {"type": "pair_error", "reason": "client_cert_lifetime"}
+                )
+                await _safe_close(conn, code=1008, reason="client_cert_lifetime")
+                self._record_window_closed_if_needed()
+                return
+
             if self._server_store.is_revoked(client_fp):
                 self._window.record_pop_failure(client_id, "client_cert_revoked")
                 self.failure_reasons.append("client_cert_revoked")
@@ -847,6 +858,10 @@ async def pair_with_agent(
                     "Server certificate fingerprint does not match expected pairing URI"
                 )
 
+        if exceeds_max_validity(server_der):
+            await _safe_close(conn, code=1008, reason="cert_lifetime")
+            raise PairingRejectedError("Server certificate is valid for more than one year")
+
         fp_colon = format_fingerprint_colon(server_fp)
         if not confirm_fingerprint(server_fp, fp_colon):
             await _safe_close(conn, code=1000, reason="fingerprint_rejected")
@@ -898,7 +913,9 @@ async def pair_with_agent(
             cert_pem=client_identity.cert_pem,
             key_pem=client_identity.key_pem,
             server_ca_pem=server_pem,
-            check_hostname=True,
+            # The exact certificate is pinned and compared below. Its name proves nothing more,
+            # and a robot's address can change.
+            check_hostname=False,
         )
         pop_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
         pop_uri = f"wss://{pop_host}:{pop_port}"
@@ -997,7 +1014,8 @@ async def open_mtls_session(
         cert_pem=identity.cert_pem,
         key_pem=identity.key_pem,
         server_ca_pem=peer.cert_pem,
-        check_hostname=True,
+        # The pin identifies the agent (verify_peer_cert below), not the address it is reached at.
+        check_hostname=False,
     )
     effective_hostname = host if server_hostname is None else server_hostname
     manifest = default_manifest("client") if local_manifest is None else local_manifest
@@ -1095,6 +1113,7 @@ class MtlsServer:
         self._replay_cache = replay_cache or NonceCache()
         self._active_sessions: dict[str, set[WsConnection]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._ssl_ctx: ssl.SSLContext | None = None
         self._server_store.register_revocation_hook(self._on_peer_revoked)
 
     def _on_peer_revoked(self, fp_hex: str) -> None:
@@ -1232,6 +1251,12 @@ class MtlsServer:
                             timeout=self._recv_timeout,
                             now=cur_now,
                         )
+                        if self._ssl_ctx is not None:
+                            # Let the renewed peer reconnect without restarting the agent. The
+                            # retired certificate is refused by verify_peer_cert.
+                            self._ssl_ctx.load_verify_locations(
+                                cadata=record.cert_pem.decode("ascii")
+                            )
                         logger.info("peer_cert_rotated new_fp=%s", record.fingerprint_hex[:12])
                     except CertStoreError as exc:
                         logger.warning("peer_cert_renewal_failed reason=%s", type(exc).__name__)
@@ -1299,7 +1324,7 @@ class MtlsServer:
     async def serve(self) -> AsyncIterator[WsServerHandle]:
         """Start the strictly verifying mTLS WebSocket server."""
         self._loop = asyncio.get_running_loop()
-        ssl_ctx = self._build_ssl_context()
+        ssl_ctx = self._ssl_ctx = self._build_ssl_context()
         async with serve_tls(self._handle_connection, self._host, self._port, ssl_ctx) as handle:
             yield handle
 

@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isAppUrl, isTrustedSender, registerCredentialIpc } from './credential-ipc.mjs';
 import { FALLBACK_WARNING_TEXT, createCredentialStore } from './credentials.mjs';
 import { CoreManager } from './core-manager.mjs';
+import { relaunchOptions } from './relaunch.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // Development only: a packaged app must never load its page from an environment variable.
@@ -89,7 +90,7 @@ async function offerRestartForKeyring() {
       ? await dialog.showMessageBox(mainWindow, options)
       : await dialog.showMessageBox(options);
   if (result.response === 1) {
-    app.relaunch();
+    app.relaunch(relaunchOptions(process));
     app.quit();
   }
 }
@@ -191,7 +192,24 @@ function createWindow() {
   }
 }
 
-app.whenReady().then(() => {
+// Two copies would overwrite each other's credential files, so a second one only shows the first.
+const isFirstInstance = app.requestSingleInstanceLock();
+if (!isFirstInstance) {
+  app.quit();
+}
+app.on('second-instance', () => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+});
+
+void app.whenReady().then(() => {
+  if (!isFirstInstance) return;
+  // Chromium's spell checker downloads dictionaries from Google. Turning it off does not stop the
+  // download already queued for the default language; an empty language list does.
+  session.defaultSession.setSpellCheckerLanguages([]);
+  session.defaultSession.setSpellCheckerEnabled(false);
   installCspHeaders();
   denyAllPermissions();
   registerIpcHandlers();

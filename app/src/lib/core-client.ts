@@ -84,7 +84,6 @@ export const MUTATING_COMMANDS: ReadonlySet<string> = new Set(['request_ai_task'
 const REFUSED_BEFORE_DISPATCH: ReadonlySet<string> = new Set([
   'read_only_mode',
   'capability_unavailable',
-  'invalid_message',
 ]);
 
 function isUnresolved(status: PendingOpStatus): boolean {
@@ -251,6 +250,7 @@ export class CoreClient {
     if (this.model !== null) {
       this.stale = true;
     }
+    this.markPendingOpsInterrupted();
   }
 
   markOffline(reason: string | null = null): void {
@@ -432,8 +432,11 @@ export class CoreClient {
       op.status = isUnresolved(op.status) ? 'reconciled_completed' : 'acknowledged';
     } else if (msg.status === 'aborted' || msg.status === 'error' || msg.status === 'rejected') {
       op.status = 'reconciled_aborted';
-    } else {
+    } else if (op.status === 'pending') {
       op.status = 'acknowledged';
+    } else {
+      // A status that is not final cannot settle an unconfirmed outcome.
+      return;
     }
     op.reason = msg.reason ?? null;
   }
@@ -509,7 +512,8 @@ export class CoreClient {
     this.liveActionsEnabled = status.liveActionsEnabled;
     this.lastError = status.lastError;
     this.model = status.model ? deepClone(status.model) : null;
-    if (status.state === 'disconnected' || status.state === 'offline') {
+    // `connecting` starts a new session, so earlier commands lost their reply.
+    if (['connecting', 'disconnected', 'offline'].includes(status.state)) {
       this.markPendingOpsInterrupted();
     }
   }

@@ -6,6 +6,7 @@
 // - Fallback-file consent is obtained by the MAIN process (native dialog); the renderer cannot
 //   forge it. Without confirmed consent no fallback file is ever written (D71).
 // - Every handler validates the sender: only the app's own main window / main frame.
+import { fileURLToPath } from 'node:url';
 import { CredentialStoreError } from './credentials.mjs';
 
 export const CREDENTIAL_CHANNELS = Object.freeze({
@@ -70,9 +71,9 @@ export function isAppUrl(url, { appUrl, devServerUrl }) {
     if (devServerUrl) {
       return parsed.origin === new URL(devServerUrl).origin;
     }
-    parsed.search = '';
-    parsed.hash = '';
-    return parsed.href === appUrl;
+    if (parsed.protocol !== 'file:' || parsed.host !== '') return false;
+    // Compare paths, not URLs: Chromium and Node escape characters such as `~` and `[` differently.
+    return fileURLToPath(parsed) === fileURLToPath(appUrl);
   } catch {
     return false;
   }

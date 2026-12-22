@@ -7,6 +7,8 @@
 // cannot provide; the renderer's webPreferences (sandbox, context isolation) are still checked.
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -45,7 +47,7 @@ describe('KINEVIUM Electron app launch', () => {
       executablePath: ELECTRON,
       args: ['--no-sandbox', APP_ROOT],
       cwd: APP_ROOT,
-      env: { ...process.env, HOME: home, ELECTRON_ENABLE_LOGGING: '1' },
+      env: { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), XDG_DATA_HOME: path.join(home, '.local', 'share'), ELECTRON_ENABLE_LOGGING: '1' },
       timeout: 60000,
     });
     app.process().stdout?.on('data', (d) => mainOutput.push(String(d)));
@@ -191,6 +193,37 @@ describe('KINEVIUM Electron app launch', () => {
     assert.deepEqual(rendererErrors, []);
     const bad = mainOutput.join('').split('\n').filter((l) => /Uncaught|UnhandledPromiseRejection|TypeError|DeprecationWarning/.test(l));
     assert.deepEqual(bad, []);
+  });
+
+  it('sends the CSP as a header too', async () => {
+    // A page without the <meta> policy: only the header can stop its inline script.
+    const page = path.join(home, 'no-meta-csp.html');
+    fs.writeFileSync(page, '<title>before</title><script>document.title = "inline script ran"</script>');
+    const title = await app.evaluate(
+      async ({ BrowserWindow }, file) => {
+        const other = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+        await other.loadFile(file);
+        const title = await other.webContents.executeJavaScript('document.title');
+        other.destroy();
+        return title;
+      },
+      page,
+    );
+    assert.equal(title, 'before');
+  });
+
+  it('lets only one copy run, so two cannot overwrite the same credential file', async () => {
+    const second = spawn(ELECTRON, ['--no-sandbox', APP_ROOT], {
+      cwd: APP_ROOT,
+      env: { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), XDG_DATA_HOME: path.join(home, '.local', 'share') },
+      stdio: 'ignore',
+    });
+    const timer = setTimeout(() => second.kill('SIGKILL'), 10000);
+    const [code, signal] = await once(second, 'exit');
+    clearTimeout(timer);
+    assert.deepEqual({ code, signal }, { code: 0, signal: null });
+    // The first copy keeps its window and page.
+    assert.equal(await win.evaluate(() => typeof window.kinevium), 'object');
   });
 
   // Last: the refused window logs its own errors, which the check above must not see.

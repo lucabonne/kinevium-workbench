@@ -26,6 +26,7 @@ from kinevium_agent.certs import (
     CertificateExpiredError,
     CertificateRevokedError,
     CertStore,
+    CertStoreError,
     InsecureStateDirError,
     PinMismatchError,
     is_cert_valid,
@@ -337,7 +338,8 @@ def test_happy_path_pair_mtls_negotiate_renew_and_repair(tmp_path: Path) -> None
     server_store = CertStore(tmp_path / "server")
     client_store = CertStore(tmp_path / "client")
     server_id = server_store.load_or_create_identity("kinevium-agent-test")
-    client_id = client_store.load_or_create_identity("kinevium-client-test")
+    # 30 days left: renewal is due.
+    client_id = client_store.load_or_create_identity("kinevium-client-test", validity_days=30)
 
     assert server_id.not_after - server_id.not_before == timedelta(days=CERT_VALIDITY_DAYS)
     assert server_store.needs_renewal(now=server_id.not_after - timedelta(days=31)) is False
@@ -1155,3 +1157,241 @@ def test_negative_insecure_state_dir_and_symlinks(tmp_path: Path) -> None:
     limiter = RateLimiter(file_dir)
     with pytest.raises(InsecureStateDirError):
         limiter.check_allowed("127.0.0.1")
+
+
+async def _snapshot(env: ProtocolEnvelope, _n: NegotiationResult, peer_fp: str) -> dict[str, Any]:
+    return {"command": env.command, "peer": peer_fp}
+
+
+def _snapshot_request() -> str:
+    return ProtocolEnvelope(
+        message_id=secrets.token_urlsafe(16),
+        timestamp_s=time.time(),
+        command="graph.get_snapshot",
+    ).encode()
+
+
+def _pinned_pair(
+    tmp_path: Path, client_days: int = CERT_VALIDITY_DAYS
+) -> tuple[CertStore, CertStore]:
+    server, client = CertStore(tmp_path / "server"), CertStore(tmp_path / "client")
+    server_id = server.load_or_create_identity("agent")
+    client_id = client.load_or_create_identity("desktop", validity_days=client_days)
+    server.pin_peer(client_id.cert_pem, label="desktop")
+    client.pin_peer(server_id.cert_pem, label="agent")
+    return server, client
+
+
+def test_pairing_and_sessions_work_at_an_address_the_certificate_does_not_name(
+    tmp_path: Path,
+) -> None:
+    """A robot is reached at its own address. 127.0.0.2 is not in the certificate's names."""
+    host = "127.0.0.2"
+    server, client = CertStore(tmp_path / "server"), CertStore(tmp_path / "client")
+    server_fp = server.load_or_create_identity("agent").fingerprint_hex
+    client_fp = client.load_or_create_identity("desktop").fingerprint_hex
+
+    async def _run() -> None:
+        window = PairingWindow(RateLimiter(server.state_dir), window_s=60)
+        async with PairingServer(server, window, host=host).serve() as handle:
+            await pair_with_agent(
+                (host, handle.port), window.token, client, lambda fp, _c: fp == server_fp
+            )
+        mtls = MtlsServer(server, host=host, command_handlers={"graph.get_snapshot": _snapshot})
+        async with (
+            mtls.serve() as handle,
+            open_mtls_session((host, handle.port), client, server_fp) as session,
+        ):
+            await session.conn.send_text(_snapshot_request())
+            reply = json.loads(await session.conn.recv_text(timeout=5.0))
+            assert reply["result"]["peer"] == client_fp
+
+        # Without name checks the pin alone must still refuse another agent at that address.
+        rogue = CertStore(tmp_path / "rogue")
+        rogue.load_or_create_identity("agent")
+        rogue.pin_peer(client.load_identity().cert_pem)
+        async with MtlsServer(rogue, host=host).serve() as handle:
+            with pytest.raises((ssl.SSLError, PinMismatchError)):
+                async with open_mtls_session((host, handle.port), client, server_fp):
+                    pytest.fail("a different agent must be refused")
+
+    asyncio.run(_run())
+
+
+def test_certificates_valid_for_more_than_a_year_are_refused(tmp_path: Path) -> None:
+    server, client = CertStore(tmp_path / "server"), CertStore(tmp_path / "client")
+    long_server, long_client = CertStore(tmp_path / "long-s"), CertStore(tmp_path / "long-c")
+    server.load_or_create_identity("agent")
+    client_fp = client.load_or_create_identity("desktop").fingerprint_hex
+    too_long = CERT_VALIDITY_DAYS + 1
+    long_server.load_or_create_identity("agent", validity_days=too_long)
+    long_cert = long_client.load_or_create_identity("desktop", validity_days=too_long).cert_pem
+
+    with pytest.raises(CertStoreError, match="more than one year"):
+        server.pin_peer(long_cert)
+    server.pin_peer(client.load_identity().cert_pem)
+    with pytest.raises(CertStoreError, match="more than one year"):
+        server.rotate_peer_pin(client_fp, long_cert)
+    assert server.get_peer(client_fp) is not None
+
+    async def _pair(srv: CertStore, cli: CertStore, confirm: Any) -> tuple[PairingServer, str]:
+        window = PairingWindow(RateLimiter(srv.state_dir), window_s=60)
+        pairing = PairingServer(srv, window)
+        async with pairing.serve() as handle:
+            with pytest.raises(PairingRejectedError) as exc_info:
+                await pair_with_agent(("127.0.0.1", handle.port), window.token, cli, confirm)
+        return pairing, str(exc_info.value)
+
+    async def _run() -> None:
+        pairing, reason = await _pair(server, long_client, lambda _h, _c: True)
+        assert "client_cert_lifetime" in reason
+        assert pairing.paired_client_fingerprint is None
+        # A long-lived agent certificate is refused before the user is asked or a token is sent.
+        pairing, reason = await _pair(
+            long_server, client, lambda _h, _c: pytest.fail("must not ask for confirmation")
+        )
+        assert "more than one year" in reason
+        assert pairing.received_frame_count == 0
+
+    asyncio.run(_run())
+
+
+def test_renewal_only_inside_the_30_day_window_and_keeps_the_agent_reachable(
+    tmp_path: Path,
+) -> None:
+    server, client = _pinned_pair(tmp_path, client_days=31)
+    server_fp = server.load_identity().fingerprint_hex
+    old = client.load_identity()
+
+    async def _renew(port: int, now: datetime) -> str:
+        async with open_mtls_session(("127.0.0.1", port), client, server_fp, now=now) as session:
+            renewed = await perform_client_cert_renewal(
+                session.conn, client, "desktop", server_fingerprint=server_fp, now=now
+            )
+            return renewed.fingerprint_hex
+
+    async def _run() -> None:
+        clock = [old.not_after - timedelta(days=30, seconds=60)]
+        mtls = MtlsServer(
+            server, command_handlers={"graph.get_snapshot": _snapshot}, now_fn=lambda: clock[0]
+        )
+        async with mtls.serve() as handle:
+            with pytest.raises(CertStoreError, match="not due"):
+                await _renew(handle.port, clock[0])
+
+            # The agent refuses too, whatever the client believes the time is.
+            async with open_mtls_session(
+                ("127.0.0.1", handle.port), client, server_fp, now=clock[0]
+            ) as session:
+                with pytest.raises(CertStoreError, match="not_due"):
+                    await perform_client_cert_renewal(
+                        session.conn,
+                        client,
+                        "desktop",
+                        server_fingerprint=server_fp,
+                        now=clock[0] + timedelta(seconds=60),
+                    )
+            assert client.load_identity().fingerprint_hex == old.fingerprint_hex
+
+            clock[0] += timedelta(seconds=60)
+            new_fp = await _renew(handle.port, clock[0])
+            assert new_fp != old.fingerprint_hex
+            assert server.is_revoked(old.fingerprint_hex)
+
+            # The renewed desktop reconnects to the same running agent.
+            async with open_mtls_session(
+                ("127.0.0.1", handle.port), client, server_fp, now=clock[0]
+            ) as session:
+                envelope = ProtocolEnvelope(
+                    message_id=secrets.token_urlsafe(16),
+                    timestamp_s=clock[0].timestamp(),
+                    command="graph.get_snapshot",
+                )
+                await session.conn.send_text(envelope.encode())
+                reply = json.loads(await session.conn.recv_text(timeout=5.0))
+                assert reply["result"]["peer"] == new_fp
+
+    asyncio.run(_run())
+
+
+def test_revoking_an_old_certificate_also_revokes_the_ones_it_was_renewed_to(
+    tmp_path: Path,
+) -> None:
+    server, client = _pinned_pair(tmp_path)
+    chain = [client.load_identity().fingerprint_hex]
+    for _ in range(2):
+        candidate = client.prepare_renewal_candidate("desktop")
+        server.rotate_peer_pin(chain[-1], candidate.cert_pem)
+        chain.append(candidate.fingerprint_hex)
+    other = CertStore(tmp_path / "other").load_or_create_identity("other")
+    server.pin_peer(other.cert_pem)
+    notified: list[str] = []
+    server.register_revocation_hook(notified.append)
+
+    assert server.current_peer_fingerprint(chain[0]) == chain[-1]
+    server.revoke_peer(chain[0])
+    assert notified == chain
+    assert all(server.is_revoked(fp) for fp in chain)
+    assert [peer.fingerprint_hex for peer in server.list_peers()] == [other.fingerprint_hex]
+
+
+def test_a_used_token_is_refused_before_the_rest_of_the_request_is_looked_at(
+    tmp_path: Path,
+) -> None:
+    limiter = RateLimiter(tmp_path / "state")
+    used = PairingWindow(limiter, window_s=60)
+    token = used.token
+    assert used.validate_and_consume(token, secrets.token_urlsafe(16), "c") == (True, "paired")
+    reopened = PairingWindow(limiter, window_s=60, token=token)
+    assert reopened.check_attempt(token, secrets.token_urlsafe(16), "c") == (False, "token_reused")
+    # Second barrier: even an attempt that passed the first check cannot consume it again.
+    reopened = PairingWindow(
+        RateLimiter(tmp_path / "state", clock=lambda: time.time() + 3600), window_s=60, token=token
+    )
+    assert reopened.complete_success(token, "c") is False
+
+
+def test_revocation_closes_an_idle_session_at_once(tmp_path: Path) -> None:
+    server, client = _pinned_pair(tmp_path)
+    server_fp = server.load_identity().fingerprint_hex
+
+    async def _run() -> None:
+        async with (
+            MtlsServer(server, recv_timeout=30.0).serve() as handle,
+            open_mtls_session(("127.0.0.1", handle.port), client, server_fp) as session,
+        ):
+            server.revoke_peer(client.load_identity().fingerprint_hex)
+            started = time.monotonic()
+            with pytest.raises(Exception) as exc_info:
+                await session.conn.recv_text(timeout=5.0)
+            assert not isinstance(exc_info.value, (asyncio.TimeoutError, TimeoutError))
+            assert time.monotonic() - started < 4.0
+
+    asyncio.run(_run())
+
+
+def test_revocation_by_another_process_stops_the_next_command(tmp_path: Path) -> None:
+    """`kinevium-agent revoke` runs in its own process, so the running agent gets no callback."""
+    server, client = _pinned_pair(tmp_path)
+    server_fp = server.load_identity().fingerprint_hex
+    ran: list[str] = []
+
+    async def _handler(env: ProtocolEnvelope, _n: NegotiationResult, _p: str) -> dict[str, Any]:
+        ran.append(env.command)
+        return {}
+
+    async def _run() -> None:
+        mtls = MtlsServer(server, command_handlers={"graph.get_snapshot": _handler})
+        async with (
+            mtls.serve() as handle,
+            open_mtls_session(("127.0.0.1", handle.port), client, server_fp) as session,
+        ):
+            await session.conn.send_text(_snapshot_request())
+            assert json.loads(await session.conn.recv_text(timeout=5.0))["ok"] is True
+            CertStore(server.state_dir).revoke_peer(client.load_identity().fingerprint_hex)
+            await session.conn.send_text(_snapshot_request())
+            with pytest.raises(Exception):  # noqa: B017
+                await session.conn.recv_text(timeout=5.0)
+        assert ran == ["graph.get_snapshot"]
+
+    asyncio.run(_run())
