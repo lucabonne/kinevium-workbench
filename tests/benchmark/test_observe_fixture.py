@@ -191,3 +191,35 @@ def test_nothing_observed_fails_every_fault() -> None:
     report = of.evaluate(EXPECTED, of.Observations())
     assert len(report["failed_faults"]) == len(EXPECTED["faults"])
     assert report["ok"] is False
+
+
+def test_lifecycle_configure_retries_after_node_not_found(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Regression: on main CI (jazzy, ubuntu-24.04) the one-shot configure printed
+    # "Node not found", so /motor/cmd_status never appeared and the step failed.
+    replies = iter(["Node not found\n", "Node not found\n", "Transitioning successful\n"])
+    calls: list[list[str]] = []
+
+    def fake_run_cli(args: list[str], domain_id: int, timeout: float = 0.0) -> str:
+        calls.append(list(args))
+        return next(replies)
+
+    monkeypatch.setattr(of, "run_cli", fake_run_cli)
+    monkeypatch.setattr(of.time, "sleep", lambda _s: None)
+    of.Collector(EXPECTED, 77)._configure_lifecycle_nodes()
+    configure_calls = [c for c in calls if c[:2] == ["lifecycle", "set"]]
+    assert len(configure_calls) == 3
+    assert configure_calls[-1][-2:] == ["/motor_lifecycle_node", "configure"]
+
+
+@pytest.mark.parametrize(
+    ("text", "done"),
+    [
+        ("Transitioning successful\n", True),
+        ("Unknown transition requested, available ones are:\n- activate [3]\n", True),
+        ("Node not found\n", False),
+        ("Transitioning failed\n", False),
+        ("", False),
+    ],
+)
+def test_lifecycle_configured(text: str, done: bool) -> None:
+    assert of.lifecycle_configured(text) is done
