@@ -485,13 +485,21 @@ describe('CoreManager integration with kinevium-core --serve', () => {
 
   it('leaves no core running after overlapping starts and a stop', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kinevium-starts-'));
-    const wrapper = path.join(dir, 'core.sh');
-    // `exec` keeps the PID, so the file lists every core that was started.
-    fs.writeFileSync(wrapper, `echo $$ >> "${dir}/pids"\nexec "$@"\n`);
+    // Runs the real core, after noting its PID, so the file lists every core that was started.
+    const launch = [
+      'import os, runpy, sys',
+      'with open(os.environ["CORE_PIDS"], "a") as fh: fh.write(f"{os.getpid()}\\n")',
+      'sys.argv = ["kinevium_core", "--serve"]',
+      'runpy.run_module("kinevium_core", run_name="__main__")',
+    ].join('\n');
     const manager = new CoreManager({
-      command: '/bin/sh',
-      args: [wrapper, path.join(REPO_ROOT, '.venv', 'bin', 'python'), '-m', 'kinevium_core', '--serve'],
-      env: { ...process.env, PYTHONPATH: path.join(REPO_ROOT, 'core', 'kinevium_core') },
+      command: path.join(REPO_ROOT, '.venv', 'bin', 'python'),
+      args: ['-c', launch],
+      env: {
+        ...process.env,
+        PYTHONPATH: path.join(REPO_ROOT, 'core', 'kinevium_core'),
+        CORE_PIDS: path.join(dir, 'pids'),
+      },
     });
     let pids = [];
     try {
@@ -516,20 +524,15 @@ describe('CoreManager integration with kinevium-core --serve', () => {
     }
   });
 
-  it('survives a core that closes its input before reading it', async () => {
+  it('survives a core that exits without reading its input', async () => {
     const uncaught = [];
     const onUncaught = (err) => uncaught.push(err);
     process.on('uncaughtException', onUncaught);
     try {
-      for (let i = 0; i < 40; i += 1) {
-        const manager = new CoreManager({
-          command: '/bin/sh',
-          args: ['-c', 'exec 0<&-; sleep 0.02'],
-          env: { ...process.env },
-        });
-        const status = await manager.start('offline');
-        assert.equal(status.state, 'disconnected');
-      }
+      const manager = new CoreManager({ command: 'true', args: [], env: { ...process.env } });
+      // More than a pipe holds, so the write is still pending when the process ends.
+      const status = await manager.start('x'.repeat(1_000_000));
+      assert.equal(status.state, 'disconnected');
     } finally {
       process.off('uncaughtException', onUncaught);
     }
