@@ -4,13 +4,16 @@ Design §17.2 checklist item 7, §9.4 and §12. Dated 2026-12-22. Written by Cla
 wrote part of the reviewed code, so this is **not an independent review**. It counts only once a
 maintainer has checked it and signed below.
 
-Scope: `app/electron/`, the preload bridge, the page's Content Security Policy (CSP) and the
-packaged Linux app. Electron 42.11.16. Out of scope: the Python core and the agent.
+Scope: `app/electron/`, the preload bridge and the page's Content Security Policy (CSP), read in the
+source and tested with an unpackaged app. Electron 42.11.16. Of the packaged app, only the AppImage
+restart was tried, by hand, on x64. Out of scope: the Python core and the agent.
 
 ## Result
 
-No open finding blocks Phase 0. Five problems were found and fixed. Six observations remain; none
-exposes a secret or a privileged action today.
+Ten problems were found and fixed: five in the first review, and five more by the Phase 0 audit of
+2026-12-22 ([PR #39](https://github.com/lucabonne/kinevium-workbench/pull/39)). An earlier version of this page missed the second five and still said that
+nothing blocked Phase 0. Seven observations remain. In this review, none was found to expose a
+stored secret.
 
 ## What the page can call
 
@@ -30,8 +33,8 @@ to the main process. There is no generic `send` or `invoke`.
 | `credentials:retry-keyring` | none | Checks the keyring again; may offer a restart in a native dialog | No |
 | `credentials:use-session-only` | none | Switches to memory-only storage | No |
 
-Two channels go to the page: `core:status` and `core:message`. Both carry data already parsed and
-checked by the main process.
+Two channels go to the page: `core:status` and `core:message`. The main process parses the data but
+also forwards messages it has rejected. The page checks snapshots and changes again before using them.
 
 There is no channel that reads a credential, runs a command, opens a file or sends a mutating
 command to the core.
@@ -45,6 +48,9 @@ command to the core.
 | Every channel checks its caller | `app/e2e/launch.e2e.mjs::refuses core and credential calls from any window but the main one` | Holds (fixed in this review) |
 | New windows and navigation | `app/e2e/launch.e2e.mjs::denies new windows and navigation away from the app` | Denied; `http` and `https` links open in the system browser |
 | Other local files, web permissions | `app/e2e/launch.e2e.mjs::denies web permissions and navigation to other local files` | Denied (fixed in this review) |
+| The CSP is also sent as a header, and the page cannot open a local socket | `app/e2e/launch.e2e.mjs::sends the CSP as a header too` | Holds (test added after the audit) |
+| Nothing on the internet is contacted at start | `app/e2e/network.e2e.mjs::contacts nothing on the internet when it starts` | Holds (fixed after the audit) |
+| Only one copy of the app runs | `app/e2e/launch.e2e.mjs::lets only one copy run, so two cannot overwrite the same credential file` | Holds (fixed after the audit) |
 | CSP blocks inline scripts | `app/e2e/launch.e2e.mjs::enforces the CSP and logs no renderer or main-process errors` | Holds |
 | Fallback consent cannot come from the page | `app/test/credential-ipc.test.mjs::no fallback file is written without explicit main-process consent` | Holds |
 | Real keyring: healthy, locked, absent, `basic_text` | `app/e2e/keyring.e2e.mjs` | Holds with a real `gnome-keyring-daemon` |
@@ -60,6 +66,11 @@ command to the core.
 | 3 | No permission handler was set. Electron grants web permissions by default. | All permission, permission-check and device requests are denied. |
 | 4 | A packaged app obeyed `VITE_DEV_SERVER_URL` and would have loaded its page from there. | The variable is ignored in a packaged app. |
 | 5 | **Retry keyring** could never succeed: Chromium keeps a failed keyring lookup until the process ends. | The main process offers a restart. |
+| 6 | In an AppImage, that restart closed the app and did not reopen it. | The app restarts from the AppImage file. Confirmed by hand with an x64 build. |
+| 7 | At every start the app asked a Google server for a spell-check dictionary. | Spell checking is off and its language list is empty. |
+| 8 | Two copies of the app could overwrite each other's credential file. | A second copy closes and brings the first one to the front. |
+| 9 | Every call from the page was refused if the install path contained characters such as `[` or `~`. | File paths are compared instead of URLs. |
+| 10 | After a reconnect, an unanswered command could stay "pending" or be shown as settled too early. | It is marked as unconfirmed until a final status arrives. This is library code: the app cannot send such a command yet. |
 
 ## Remaining observations
 
@@ -67,10 +78,11 @@ command to the core.
 |---|---|---|---|
 | O1 | The packaged app keeps Electron's default fuses: `RunAsNode`, `NODE_OPTIONS` and `--inspect` are enabled, ASAR integrity is off. | A process of the same user can run code as the app. That user can already read the session anyway. No package is released. | Set the fuses before the first AppImage release. |
 | O2 | `KINEVIUM_CORE_BIN` chooses the core program, also in a packaged app. | Same-user influence only. | Decide before release whether to keep it. |
-| O3 | The CSP in `index.html` allows `ws://127.0.0.1:*`, but the page never opens a socket; the main process does. | None known. Wider than needed. | Allow it only in development builds. |
+| O3 | The CSP in `index.html` allows `ws://127.0.0.1:*`, but the page never opens a socket; the main process does. | None in a packaged app: the header is stricter and both policies apply, which leaves `'self'`. | Allow it only in development builds. |
 | O4 | The CSP allows inline styles. | No script execution. | Keep while Svelte needs it. |
 | O5 | The token is removed from the core's error output one chunk at a time, so a token split across two chunks would not be recognised. The core does not print its token. | None known. | Redact the joined text. |
 | O6 | There are no payload tests for hostile names, Markdown or XSS (T-017, KL-17). | The app shows only synthetic data in Phase 0. | Add the tests before showing real workspace text. |
+| O7 | The page can open any `http` or `https` link in the system browser without a click. | Only if the page itself is compromised: it could then send data out in a link, which the CSP does not stop. | Ask the user, or allow only known sites, before showing real workspace text. |
 
 Do not switch the credential store to Electron's asynchronous `safeStorage` functions without a new
 review. With a locked keyring they report encryption as available and use Chromium's built-in key
