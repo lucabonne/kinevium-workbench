@@ -20,6 +20,10 @@
     "reconnect": "Reconnect",
     "openOfflineDemo": "Open offline demo"
   },
+  "operations": {
+    "unresolvedHeading": "Operations with an unknown outcome",
+    "unresolvedHelp": "Check the target before acting again. KINEVIUM does not repeat these operations."
+  },
   "credentials": {
     "label": "Credential storage",
     "keyring": "OS keyring (encrypted)",

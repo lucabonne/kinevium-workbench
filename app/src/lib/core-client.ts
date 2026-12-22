@@ -32,6 +32,7 @@ export type PendingOpStatus =
   | 'pending'
   | 'acknowledged'
   | 'unknown_after_disconnect'
+  | 'outcome_unknown'
   | 'reconciled_completed'
   | 'reconciled_aborted';
 
@@ -79,6 +80,17 @@ export type CompatMode = 'full' | 'read_only';
 /** Commands that mutate state; refused in `read_only` compat mode. Mirrors core MUTATING_COMMANDS. */
 export const MUTATING_COMMANDS: ReadonlySet<string> = new Set(['request_ai_task']);
 
+/** Core errors sent before dispatch: the named command was not executed. */
+const REFUSED_BEFORE_DISPATCH: ReadonlySet<string> = new Set([
+  'read_only_mode',
+  'capability_unavailable',
+  'invalid_message',
+]);
+
+function isUnresolved(status: PendingOpStatus): boolean {
+  return status === 'unknown_after_disconnect' || status === 'outcome_unknown';
+}
+
 export interface CoreClientSnapshot {
   state: ConnectionState;
   mode: string;
@@ -96,9 +108,14 @@ export interface CoreClientSnapshot {
   modelSummary: ModelSummary | null;
   unsavedEdits: UnsavedEdit[];
   pendingOps: PendingOperation[];
+  /** Operations whose outcome is not confirmed; the user must check the target (never resent). */
+  unresolvedOps: PendingOperation[];
 }
 
-export type SafeCoreStatus = Omit<CoreClientSnapshot, 'unsavedEdits' | 'pendingOps'>;
+export type SafeCoreStatus = Omit<
+  CoreClientSnapshot,
+  'unsavedEdits' | 'pendingOps' | 'unresolvedOps'
+>;
 
 export interface HandleDeltaOutcome {
   result: DeltaApplyResult;
@@ -407,21 +424,12 @@ export class CoreClient {
   }
 
   applyAck(msg: AckMessage): void {
-    const key = msg.operation_id ?? null;
-    let op = key !== null ? this.pendingOps.get(key) : undefined;
-    if (!op) {
-      for (const candidate of this.pendingOps.values()) {
-        if (candidate.cmdId === msg.cmd_id) {
-          op = candidate;
-          break;
-        }
-      }
-    }
+    const op = this.findOp(msg.operation_id ?? null, msg.cmd_id);
     if (!op) {
       return;
     }
     if (msg.status === 'completed' || msg.status === 'ok') {
-      op.status = op.status === 'unknown_after_disconnect' ? 'reconciled_completed' : 'acknowledged';
+      op.status = isUnresolved(op.status) ? 'reconciled_completed' : 'acknowledged';
     } else if (msg.status === 'aborted' || msg.status === 'error' || msg.status === 'rejected') {
       op.status = 'reconciled_aborted';
     } else {
@@ -434,7 +442,36 @@ export class CoreClient {
     this.lastError = `${msg.code}: ${msg.message}`;
     if (msg.code === 'auth_failed' || msg.code === 'auth_timeout') {
       this.markDisconnected(this.lastError);
+      return;
     }
+    this.applyOperationError(msg);
+  }
+
+  /**
+   * Record what an error proves about the operation it names (D70, KL-10). An unconfirmed
+   * outcome stays unresolved until the core's journal or a human settles it; nothing is resent.
+   */
+  private applyOperationError(msg: ErrorMessage): void {
+    const op = this.findOp(null, msg.cmd_id ?? null);
+    if (!op || (op.status !== 'pending' && !isUnresolved(op.status))) {
+      return;
+    }
+    if (msg.code === 'operation_outcome_unknown' || msg.code === 'operation_id_conflict') {
+      op.status = 'outcome_unknown';
+      op.reason = msg.message;
+    } else if (op.status === 'pending' && REFUSED_BEFORE_DISPATCH.has(msg.code)) {
+      // Refusing a later request says nothing about an earlier, unconfirmed dispatch.
+      op.status = 'reconciled_aborted';
+      op.reason = msg.message;
+    }
+  }
+
+  private findOp(operationId: string | null, cmdId: string | null): PendingOperation | undefined {
+    const byId = operationId !== null ? this.pendingOps.get(operationId) : undefined;
+    if (byId || cmdId === null) {
+      return byId;
+    }
+    return Array.from(this.pendingOps.values()).find((op) => op.cmdId === cmdId);
   }
 
   handleMessage(msg: CoreToAppMessage): AppToCoreMessage[] {
@@ -495,6 +532,9 @@ export class CoreClient {
       modelSummary: summarizeModel(this.model),
       unsavedEdits: Array.from(this.unsavedEdits.values()).map((edit) => deepClone(edit)),
       pendingOps: Array.from(this.pendingOps.values()).map((op) => ({ ...op })),
+      unresolvedOps: Array.from(this.pendingOps.values())
+        .filter((op) => isUnresolved(op.status))
+        .map((op) => ({ ...op })),
     };
   }
 
