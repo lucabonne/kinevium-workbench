@@ -10,10 +10,12 @@ Design §23.2 item 4 and §17.2. Draft dated 2026-12-21. No maintainer has revie
 
 | Field | Value |
 |---|---|
-| Commit | `205800d` (PR #34, not merged). **Update this to the merge commit after merge**, and repeat the checks there if the content differs. |
+| Commit | `e2c06a3` (merge of PR #34). Its tree is identical to the PR head `2a67c75`. |
 | Last passing `main` commit | `bf6a169` |
 | CI run on `bf6a169` | [CI 50899187222](https://github.com/lucabonne/kinevium-workbench/actions/runs/50899187222): lint, four core jobs (humble and jazzy, x86_64 and aarch64), app with Electron e2e, `ci-ok`: success |
 | Security run on `bf6a169` | [Security 50899183128](https://github.com/lucabonne/kinevium-workbench/actions/runs/50899183128): all jobs success (npm audit is report-only) |
+| CI run on `2a67c75` (tree identical to `e2c06a3`) | [50906475636](https://github.com/lucabonne/kinevium-workbench/actions/runs/50906475636): all checks passed |
+| CI run on `e2c06a3` (main) | [50909285266](https://github.com/lucabonne/kinevium-workbench/actions/runs/50909285266): failed on core (jazzy, ubuntu-24.04), observer race; fixed in `7e286f5`, corrected run [50990787636](https://github.com/lucabonne/kinevium-workbench/actions/runs/50990787636) |
 | CI run on `205800d` | [50904473750](https://github.com/lucabonne/kinevium-workbench/actions/runs/50904473750): all checks passed, including all four core jobs (268 passed, 1 skipped each, bwrap required) and the live fixture observation (7 of 7 faults on each job) |
 | Release artifact | none |
 
@@ -33,7 +35,7 @@ A status is `Passed` only where a completed CI run can be cited. All 13 original
 | P0-07 | bwrap file grants | [#10](https://github.com/lucabonne/kinevium-workbench/issues/10) | Passed | [P0-07](evidence/p0-07-e05.md) | Single-file grant and marker launch passed (run 50904473750); hosted runners only |
 | P0-08 | Ubuntu library differences | [#13](https://github.com/lucabonne/kinevium-workbench/issues/13) | Passed | [P0-08](evidence/p0-08-e06.md) | `serve` is a stub |
 | P0-09 | Interactive pairing | [#11](https://github.com/lucabonne/kinevium-workbench/issues/11) | Passed | [P0-09](evidence/p0-09-e06.md) | journald not checked |
-| P0-10 | rosbags | [#14](https://github.com/lucabonne/kinevium-workbench/issues/14) | Untested | [P0-10](evidence/p0-10-e07.md) | Fallbacks now recorded and tested (dd306d2); CI run pending |
+| P0-10 | rosbags | [#14](https://github.com/lucabonne/kinevium-workbench/issues/14) | Passed | [P0-10](evidence/p0-10-e07.md) | Fallbacks recorded and tested (run 50906475636); reviewer to accept them |
 | P0-11 | Storage and network options | [#15](https://github.com/lucabonne/kinevium-workbench/issues/15) | Passed | [P0-11](evidence/p0-11-e07.md) | Zenoh availability recorded per combination (run 50904473750): bridge not in apt, rmw_zenoh_cpp available |
 | P0-12 | Desktop secrets | [#17](https://github.com/lucabonne/kinevium-workbench/issues/17) | Blocked | [P0-12](evidence/p0-12-e04.md) | Real keyring needs owner hardware |
 | P0-13 | App and core connection | [#3](https://github.com/lucabonne/kinevium-workbench/issues/3) | Passed | [P0-13](evidence/p0-13-e02.md) | Real-mutation no-repeat passed (run 50904473750); app gap KL-10 |
@@ -101,11 +103,10 @@ Other limitations are in [Known limitations](known-limitations.md).
 
 ## Blockers
 
-1. PR #34 is not merged. Its CI run passed (run 50904473750); update the commit to the merge commit.
-2. P0-10: confirm the new decoder-fallback test passes in CI and a reviewer accepts the fallbacks.
-3. P0-12: real keyring test on owner hardware.
-4. P0-15: reference-hardware benchmark.
-5. No reviewer sign-off on any record or review.
+1. P0-10: a reviewer accepts the decoder fallbacks.
+2. P0-12: real keyring test on owner hardware.
+3. P0-15: reference-hardware benchmark.
+4. No reviewer sign-off on any record or review.
 
 ## Repository rules
 
