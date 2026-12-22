@@ -22,7 +22,7 @@ it('contacts nothing on the internet when it starts', async () => {
       executablePath: ELECTRON,
       args: ['--no-sandbox', `--log-net-log=${log}`, APP_ROOT],
       cwd: APP_ROOT,
-      env: { ...process.env, HOME: home, KINEVIUM_NO_AUTOSTART_CORE: '1' },
+      env: { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), XDG_DATA_HOME: path.join(home, '.local', 'share'), KINEVIUM_NO_AUTOSTART_CORE: '1' },
       timeout: 60000,
     });
     const win = await app.firstWindow();

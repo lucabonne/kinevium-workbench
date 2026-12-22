@@ -47,7 +47,7 @@ describe('KINEVIUM Electron app launch', () => {
       executablePath: ELECTRON,
       args: ['--no-sandbox', APP_ROOT],
       cwd: APP_ROOT,
-      env: { ...process.env, HOME: home, ELECTRON_ENABLE_LOGGING: '1' },
+      env: { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), XDG_DATA_HOME: path.join(home, '.local', 'share'), ELECTRON_ENABLE_LOGGING: '1' },
       timeout: 60000,
     });
     app.process().stdout?.on('data', (d) => mainOutput.push(String(d)));
@@ -215,7 +215,7 @@ describe('KINEVIUM Electron app launch', () => {
   it('lets only one copy run, so two cannot overwrite the same credential file', async () => {
     const second = spawn(ELECTRON, ['--no-sandbox', APP_ROOT], {
       cwd: APP_ROOT,
-      env: { ...process.env, HOME: home },
+      env: { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), XDG_DATA_HOME: path.join(home, '.local', 'share') },
       stdio: 'ignore',
     });
     const timer = setTimeout(() => second.kill('SIGKILL'), 10000);
