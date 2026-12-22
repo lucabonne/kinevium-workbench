@@ -125,6 +125,17 @@ class TopicInfo:
 # --- parsing -----------------------------------------------------------------
 
 
+def lifecycle_configured(text: str) -> bool:
+    """True once ``ros2 lifecycle set <node> configure`` has taken effect.
+
+    ros2lifecycle prints ``Transitioning successful``; when the node is already past
+    ``unconfigured`` (an earlier attempt succeeded), ``configure`` is no longer offered
+    and it prints ``Unknown transition requested``. ``Node not found`` means the CLI
+    missed discovery, so the caller retries.
+    """
+    return "Transitioning successful" in text or "Unknown transition requested" in text
+
+
 def parse_node_list(text: str) -> list[str]:
     return [line.strip() for line in text.splitlines() if line.strip().startswith("/")]
 
@@ -598,7 +609,16 @@ class Collector:
         for node in self.expected["nodes"]:
             if not any(p.get("managed") for p in node.get("publishers", [])):
                 continue
-            self._daemonless("lifecycle", "set", extra=[node["fqn"], "configure"])
+            # A short-lived CLI can miss discovery and print "Node not found": retry.
+            self._configure_one(node["fqn"])
+
+    def _configure_one(self, fqn: str) -> None:
+        last = [""]
+
+        def configure() -> None:
+            last[0] = self._daemonless("lifecycle", "set", extra=[fqn, "configure"])
+
+        self._retry(configure, lambda: lifecycle_configured(last[0]))
 
     def multi_domain_scenario(self) -> None:
         fault = self.faults.get("multi_domain_same_fqn")
