@@ -7,13 +7,15 @@ import test from 'node:test';
 
 import {
   CREDENTIAL_CHANNELS,
+  isAppUrl,
   isTrustedSender,
   registerCredentialIpc,
   sanitizeStatus,
 } from '../electron/credential-ipc.mjs';
 import { createCredentialStore } from '../electron/credentials.mjs';
 
-const APP_FRAME = { url: 'file:///app/dist/index.html' };
+const APP_URL = 'file:///app/dist/index.html';
+const APP_FRAME = { url: APP_URL };
 const APP_WEB_CONTENTS = { mainFrame: APP_FRAME };
 
 function makeTempDir(t) {
@@ -68,7 +70,7 @@ function setup(t, { safeStorage, consent = false } = {}) {
     ipcMain,
     store,
     isTrusted: (event) =>
-      isTrustedSender(event, { getMainWebContents: () => APP_WEB_CONTENTS, devServerUrl: undefined }),
+      isTrustedSender(event, { getMainWebContents: () => APP_WEB_CONTENTS, appUrl: APP_URL, devServerUrl: undefined }),
     confirmFallback: async () => {
       consentPrompts += 1;
       return consent;
@@ -166,7 +168,7 @@ test('main frame navigated away from app content is untrusted', () => {
   const frame = { url: 'https://evil.example/' };
   const wc = { mainFrame: frame };
   assert.equal(
-    isTrustedSender({ sender: wc, senderFrame: frame }, { getMainWebContents: () => wc }),
+    isTrustedSender({ sender: wc, senderFrame: frame }, { getMainWebContents: () => wc, appUrl: APP_URL }),
     false,
   );
   const dev = { url: 'http://127.0.0.1:5173/' };
@@ -174,12 +176,12 @@ test('main frame navigated away from app content is untrusted', () => {
   assert.equal(
     isTrustedSender(
       { sender: devWc, senderFrame: dev },
-      { getMainWebContents: () => devWc, devServerUrl: 'http://127.0.0.1:5173' },
+      { getMainWebContents: () => devWc, appUrl: APP_URL, devServerUrl: 'http://127.0.0.1:5173' },
     ),
     true,
   );
   assert.equal(
-    isTrustedSender({ sender: wc, senderFrame: frame }, { getMainWebContents: () => null }),
+    isTrustedSender({ sender: wc, senderFrame: frame }, { getMainWebContents: () => null, appUrl: APP_URL }),
     false,
   );
 });
@@ -255,4 +257,53 @@ test('missing store reports store_unavailable to trusted callers', async () => {
   });
   const res = await handlers.get(CREDENTIAL_CHANNELS.status)({});
   assert.deepEqual(res, { ok: false, code: 'store_unavailable' });
+});
+
+test('retry offers a restart only while an existing keyring store stays locked', async (t) => {
+  const stateDir = path.join(makeTempDir(t), 'state');
+  const real = keyringSafeStorage();
+  createCredentialStore({ safeStorage: real, stateDir, platform: 'linux' }).set('k', 'v');
+  let available = false;
+  const store = createCredentialStore({
+    safeStorage: { ...real, isEncryptionAvailable: () => available },
+    stateDir,
+    platform: 'linux',
+  });
+  const handlers = new Map();
+  let offers = 0;
+  registerCredentialIpc({
+    ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) },
+    store,
+    isTrusted: () => true,
+    confirmFallback: async () => false,
+    offerRestart: async () => {
+      offers += 1;
+    },
+  });
+  const retry = () => handlers.get(CREDENTIAL_CHANNELS.retryKeyring)({});
+  assert.equal((await retry()).status.state, 'locked');
+  assert.equal(offers, 1);
+  available = true;
+  assert.equal((await retry()).status.state, 'keyring');
+  assert.equal(offers, 1);
+});
+
+test('only the app page itself counts as the app, not other local files or look-alike origins', () => {
+  const opts = { appUrl: APP_URL };
+  assert.equal(isAppUrl(`${APP_URL}#graph`, opts), true);
+  for (const url of [
+    'file:///app/dist/other.html',
+    'file:///home/user/Downloads/index.html',
+    'file:///app/dist/index.html.evil',
+    'https://example.org/',
+    '',
+    undefined,
+  ]) {
+    assert.equal(isAppUrl(url, opts), false, String(url));
+  }
+  const dev = { appUrl: APP_URL, devServerUrl: 'http://127.0.0.1:5173' };
+  assert.equal(isAppUrl('http://127.0.0.1:5173/src/main.ts', dev), true);
+  assert.equal(isAppUrl('http://127.0.0.1:51730/', dev), false);
+  assert.equal(isAppUrl('http://127.0.0.1:5173@example.org/', dev), false);
+  assert.equal(isAppUrl(APP_URL, dev), false);
 });

@@ -275,6 +275,71 @@ describe('CoreClient D70 Regression Scenario #4', () => {
     assert.equal(state.unsavedEdits.length, 1);
   });
 
+  describe('operation_outcome_unknown (KL-10, D70)', () => {
+    const unknownError = (cmdId) => ({
+      msg_type: 'error',
+      code: 'operation_outcome_unknown',
+      message: 'Operation outcome is not confirmed; it will not be repeated',
+      cmd_id: cmdId,
+      recoverable: true,
+    });
+    const withPending = () => {
+      const client = new CoreClient();
+      client.registerPendingOp({ operationId: 'op-1', cmdId: 'cmd-1', kind: 'request_ai_task', sentAt: 1 });
+      client.registerPendingOp({ operationId: 'op-2', cmdId: 'cmd-2', kind: 'request_ai_task', sentAt: 2 });
+      return client;
+    };
+    const statusOf = (client, id) =>
+      client.getSnapshot().pendingOps.find((op) => op.operationId === id).status;
+
+    it('marks only the named operation unknown and sends nothing', () => {
+      const client = withPending();
+      assert.deepEqual(client.handleMessage(unknownError('cmd-1')), []);
+      assert.equal(statusOf(client, 'op-1'), 'outcome_unknown');
+      assert.equal(statusOf(client, 'op-2'), 'pending');
+      assert.deepEqual(client.getSnapshot().unresolvedOps.map((op) => op.operationId), ['op-1']);
+    });
+
+    it('is reconciled by a later journal answer or a human, never by a resend', () => {
+      const client = withPending();
+      client.handleMessage(unknownError('cmd-1'));
+      client.handleMessage({ msg_type: 'ack', cmd_id: 'cmd-1', operation_id: 'cmd-1', status: 'ok' });
+      assert.equal(statusOf(client, 'op-1'), 'reconciled_completed');
+
+      client.markDisconnected('socket closed');
+      assert.equal(statusOf(client, 'op-2'), 'unknown_after_disconnect');
+      assert.deepEqual(client.handleMessage(unknownError('cmd-2')), []);
+      assert.equal(statusOf(client, 'op-2'), 'outcome_unknown');
+      client.reconcileOperation('op-2', 'aborted', 'checked on target');
+      assert.equal(statusOf(client, 'op-2'), 'reconciled_aborted');
+      assert.deepEqual(client.getSnapshot().unresolvedOps, []);
+    });
+
+    it('does not downgrade a resolved operation or invent one', () => {
+      const client = withPending();
+      client.handleMessage({ msg_type: 'ack', cmd_id: 'cmd-1', status: 'ok' });
+      client.handleMessage(unknownError('cmd-1'));
+      assert.equal(statusOf(client, 'op-1'), 'acknowledged');
+      client.handleMessage(unknownError('cmd-none'));
+      client.handleMessage(unknownError(null));
+      assert.equal(client.getSnapshot().pendingOps.length, 2);
+      assert.equal(statusOf(client, 'op-2'), 'pending');
+    });
+
+    it('a refusal closes a pending operation but never an operation whose outcome is unknown', () => {
+      const refusal = (code, cmdId) => ({ msg_type: 'error', code, message: 'refused', cmd_id: cmdId });
+      const client = withPending();
+      client.handleMessage(refusal('read_only_mode', 'cmd-1'));
+      assert.equal(statusOf(client, 'op-1'), 'reconciled_aborted');
+      client.markDisconnected('socket closed');
+      client.handleMessage(refusal('capability_unavailable', 'cmd-2'));
+      assert.equal(statusOf(client, 'op-2'), 'unknown_after_disconnect');
+      // The ID was used for another command: this proves nothing about the outcome.
+      client.handleMessage(refusal('operation_id_conflict', 'cmd-2'));
+      assert.equal(statusOf(client, 'op-2'), 'outcome_unknown');
+    });
+  });
+
   it('rejects invalid delta patch atomically without partial mutation', () => {
     const client = new CoreClient();
     client.handleHello({

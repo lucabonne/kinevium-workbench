@@ -159,6 +159,21 @@
       <p class="error-detail">{snapshot.lastError}</p>
     {/if}
 
+    {#if snapshot.unresolvedOps.length > 0}
+      <div class="sublist" role="alert">
+        <h3>{strings.operations.unresolvedHeading}</h3>
+        <p class="badge badge-warn">{strings.operations.unresolvedHelp}</p>
+        <ul>
+          {#each snapshot.unresolvedOps as op (op.operationId)}
+            <li>
+              <span class="mono">{op.kind}</span>
+              <span class="detail mono">{op.operationId}</span>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+
     <div class="actions">
       <button type="button" onclick={handleReconnect} disabled={busy}>
         {strings.actions.reconnect}
