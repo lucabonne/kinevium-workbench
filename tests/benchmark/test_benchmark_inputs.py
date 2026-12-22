@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -155,7 +156,8 @@ def test_ros_environment_and_host_and_repetitions() -> None:
 _ROSBAGS = importlib.util.find_spec("rosbags") is not None
 _CAN_WRITE, _STORAGE = rb.rosbags_can_write() if _ROSBAGS else (False, "rosbags not installed")
 needs_rosbags = pytest.mark.skipif(
-    not _CAN_WRITE, reason=f"rosbags cannot write bags here: {_STORAGE} (install group 'compat')"
+    not _CAN_WRITE and os.environ.get("KINEVIUM_REQUIRE_ROSBAGS") != "1",
+    reason=f"rosbags cannot write bags here: {_STORAGE} (install group 'compat')",
 )
 
 

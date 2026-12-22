@@ -1360,7 +1360,7 @@ Open external editor at file and line using validated argv template, never shell
 The repository CI configuration targets all four core combinations. The app check and build target Ubuntu 24.04 x86-64. Record actual workflow results separately. Validate pairing, sandbox behaviour and performance on real machines. AppImage delivery on both architectures is a later release requirement.
 
 **Git workflow for contributors.** This governs the KINEVIUM repository. Users accepting changes in their own workspaces follow §8.
-- Protect `main`. Require a PR and green `ci-ok`, `DCO` and `Validate PR title` checks. Allow self-merge after checks pass. Ask the other maintainer to review security-sensitive changes. Prohibit force pushes and deletion.
+- Protect `main`. Require a PR and green `ci-ok`, `DCO`, `Validate PR title` and `security-ok` checks. Allow self-merge after checks pass. Ask the other maintainer to review security-sensitive changes. Prohibit force pushes and deletion.
 - **Squash merge only**; the PR title becomes the commit message and must follow **Conventional Commits** (`feat:`, `fix:`, `docs:`, `ci:`, `refactor:`, `test:`, `chore:`, `security:`), checked by a workflow.
 - Sign off every commit (`git commit -s`). Verify enforcement by the DCO GitHub App.
 - Verify the ruleset, Dependabot, secret scanning with push protection and CodeQL in repository settings. Record any unavailable features and the equivalent checks used in CI.

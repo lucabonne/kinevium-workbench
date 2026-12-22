@@ -15,7 +15,7 @@ Thanks for helping. This page covers setup, the workflow and the rules every cha
 1. Pick or open an issue on the project board and assign yourself.
 2. Branch from `main`: `git switch -c feat/short-name`.
 3. Commit with `-s`. Small, focused PRs are easier to review and revert.
-4. Open a PR with a Conventional Commit title. CI must pass (`ci-ok`, `DCO`, `Validate PR title`).
+4. Open a PR with a Conventional Commit title. CI must pass (`ci-ok`, `DCO`, `Validate PR title`, `security-ok`).
 5. Self-merge with **Squash and merge** once CI is green. Ask the other maintainer for a review whenever you want a second pair of eyes, and always for `security`-labelled changes.
 
 ## Development setup
