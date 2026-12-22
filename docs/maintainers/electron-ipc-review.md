@@ -5,7 +5,7 @@ wrote part of the reviewed code, so this is **not an independent review**. It co
 maintainer has checked it and signed below.
 
 Scope: `app/electron/`, the preload bridge and the page's Content Security Policy (CSP), read in the
-source and tested with an unpackaged app. Electron 42.11.16. Of the packaged app, only the AppImage
+source and tested with an unpackaged app. Electron 45.8.2. Of the packaged app, only the AppImage
 restart was tried, by hand, on x64. Out of scope: the Python core and the agent.
 
 ## Result
@@ -84,9 +84,19 @@ command to the core.
 | O6 | There are no payload tests for hostile names, Markdown or XSS (T-017, KL-17). | The app shows only synthetic data in Phase 0. | Add the tests before showing real workspace text. |
 | O7 | The page can open any `http` or `https` link in the system browser without a click. | Only if the page itself is compromised: it could then send data out in a link, which the CSP does not stop. | Ask the user, or allow only known sites, before showing real workspace text. |
 
-Do not switch the credential store to Electron's asynchronous `safeStorage` functions without a new
-review. With a locked keyring they report encryption as available and use Chromium's built-in key
-(prefix `v10`), which protects nothing. This was observed on Electron 42.11.16.
+**`safeStorage`:** the credential store uses Electron's synchronous functions. Electron 45 marks them
+as deprecated, and Electron 46 removes them. Do not switch to the asynchronous ones without a new
+review: with a locked or missing keyring they report encryption as available and use Chromium's
+built-in key (prefix `v10`), which protects nothing. This was observed with a real
+`gnome-keyring-daemon` on Electron 42.11.16 and again on 45.8.2. See KL-25 in
+[Known limitations](known-limitations.md).
+
+**Electron 42 to 45:** the first review used 42.11.16. After the upgrade, all tests named on this page
+were run again, an x64 AppImage was started and restarted by hand, and the breaking changes of 43, 44
+and 45 were compared with the code. The preload script loads only `electron`, so the smaller set of
+modules in sandboxed preloads does not affect it. All permission types are denied, so the new
+`display-capture` type is too. The app does not use the changed `clipboard`, dialog path or
+`window.open` functions.
 
 ## Sign-off
 

@@ -10,5 +10,6 @@
     "isolatedModules": true,
     "types": ["svelte"]
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte"]
+  "include": ["src/**/*.ts", "src/**/*.svelte"],
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]
 }
