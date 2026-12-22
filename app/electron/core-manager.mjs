@@ -234,8 +234,8 @@ export class CoreManager extends EventEmitter {
     if (modeOverride) {
       this.#mode = modeOverride;
     }
-    await this.#teardownActive();
-
+    // Claim the generation before the first await: of two overlapping starts, only the later one
+    // may spawn a core. Otherwise the other core would be lost and keep running.
     const gen = ++this.#generation;
     this.#state = 'connecting';
     this.#liveActionsEnabled = false;
@@ -244,6 +244,11 @@ export class CoreManager extends EventEmitter {
       this.#stale = true;
     }
     this.#emitStatus();
+
+    await this.#teardownActive();
+    if (gen !== this.#generation) {
+      return this.getStatus();
+    }
 
     const token = this.#externalEndpoint?.token ?? generateLaunchToken();
     try {
@@ -297,9 +302,11 @@ export class CoreManager extends EventEmitter {
   }
 
   async stop() {
-    this.#generation += 1;
+    const gen = ++this.#generation;
     await this.#teardownActive();
-    this.#setOffline(null);
+    if (gen === this.#generation) {
+      this.#setOffline(null);
+    }
   }
 
   async #teardownActive() {
@@ -407,12 +414,12 @@ export class CoreManager extends EventEmitter {
       });
 
       // Deliver per-launch auth token strictly over stdin JSON line (never argv).
-      const initPayload = `${JSON.stringify({ token, mode })}\n`;
-      child.stdin.write(initPayload, 'utf8', (err) => {
-        if (err) {
-          finishReject(new Error(`Failed to send init payload to kinevium-core: ${err.message}`));
-        }
+      // A core that exits early breaks the pipe; without a listener that error is uncaught.
+      child.stdin.on('error', (err) => {
+        finishReject(new Error(`Failed to send init payload to kinevium-core: ${err.message}`));
       });
+      const initPayload = `${JSON.stringify({ token, mode })}\n`;
+      child.stdin.write(initPayload, 'utf8');
     });
   }
 
