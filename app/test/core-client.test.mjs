@@ -85,6 +85,7 @@ before(async () => {
       'ES2022',
       '--strict',
       '--skipLibCheck',
+      '--ignoreConfig',
     ],
     { stdio: 'pipe' },
   );
