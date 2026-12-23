@@ -36,7 +36,7 @@ A status is `Passed` only where a completed CI run can be cited. All 13 original
 | P0-01 | Trust boundaries | [#9](https://github.com/lucabonne/kinevium-workbench/issues/9) | Untested | [P0-01](evidence/p0-01-e01.md) | Threat model not signed; T-056 connectivity tests passed (run 50904473750); T-047 Open. The document itself is the evidence, so only a maintainer can close this |
 | P0-02 | Model and wire types | [#4](https://github.com/lucabonne/kinevium-workbench/issues/4) | Passed | [P0-02](evidence/p0-02-e02.md) | Review pending |
 | P0-03 | mixed_robot_ws | [#16](https://github.com/lucabonne/kinevium-workbench/issues/16) | Passed | [P0-03](evidence/p0-03-e03.md) | Seven of seven faults observed live on all four core jobs (run 50904473750) |
-| P0-04 | Repository baseline | none | Partial | [P0-04](evidence/p0-04-e01.md) | Check detection passed; ruleset applied; GitHub blocked PR #36 while jobs had failed. Force-push and deletion refusal not tried (KL-19) |
+| P0-04 | Repository baseline | none | Passed | [P0-04](evidence/p0-04-e01.md) | Check detection passed. The live rules block force-push and deletion of `main` with no bypass; read on 2026-12-23, not tried |
 | P0-05 | Trust and exclusions | [#7](https://github.com/lucabonne/kinevium-workbench/issues/7) | Passed | [P0-05](evidence/p0-05-e04.md) | Prototype level. A replaced folder inherited trust until PR #38 (run 51016891693); DerivedStore not wired into production |
 | P0-06 | Restricted Git reads | [#6](https://github.com/lucabonne/kinevium-workbench/issues/6) | Passed | [P0-06](evidence/p0-06-e04.md) | Library level. Prepared repositories could run commands until PR #38 (run 51016891693) |
 | P0-07 | bwrap file grants | [#10](https://github.com/lucabonne/kinevium-workbench/issues/10) | Partial | [P0-07](evidence/p0-07-e05.md) | Sandbox grants passed after the fix in PR #38 (run 51016891693); static inspection untested: no analyser exists; hosted runners only |
@@ -98,7 +98,8 @@ From the [findings register](../security/findings.md), counted as distinct advis
 No CodeQL alert is open, as reported by the owner on 2026-12-22 (SEC-014). The four defects from the audit
 (SEC-015 to SEC-018) are fixed.
 
-Proposed §23.3 class: S3 for SEC-003, SEC-004 and SEC-012. No owner decision exists.
+SEC-003 and SEC-004 are S3 and accepted by Luca Bonetti; SEC-012 is closed. Davide Martinelli has not
+decided yet. See [Phase 0 decisions](phase-0-decisions.md).
 Other limitations are in [Known limitations](known-limitations.md).
 
 ## Outstanding risks
@@ -113,36 +114,37 @@ Other limitations are in [Known limitations](known-limitations.md).
 1. P0-10: a reviewer accepts the decoder fallbacks.
 2. P0-15: reference-hardware benchmark.
 3. No reviewer sign-off on any record or review.
-4. Nobody has decided whether the partial tasks (P0-04, P0-07, P0-09, P0-11, P0-14) are enough for the exit.
+4. Davide Martinelli has not decided on the [Phase 0 decisions](phase-0-decisions.md): whether P0-07,
+   P0-09 and P0-11 are enough for the exit, and the known limitations. P0-14 waits for the threat model.
 
 Each blocked check needs a responsible maintainer (§17.2). The names below are proposals.
 
 | Blocked check | Affected capability | Responsible (proposed) | Follow-up |
 |---|---|---|---|
 | P0-01, checklist item 1 | Every privileged operation | Both | [#9](https://github.com/lucabonne/kinevium-workbench/issues/9) |
-| P0-15 | Performance targets | Luca Bonetti | Issue to be filed (KL-03) |
-| Checklist item 7: Electron review | Desktop app | Davide Martinelli | Issue to be filed (KL-17) |
+| P0-15 | Performance targets | Luca Bonetti | [#44](https://github.com/lucabonne/kinevium-workbench/issues/44) |
+| Checklist item 7: Electron review | Desktop app | Davide Martinelli | Sign the review; payload tests are [#49](https://github.com/lucabonne/kinevium-workbench/issues/49) |
 
 ## Repository rules
 
 Resolved: on 2026-12-21 the required checks of the live ruleset (30155399, active) were verified
 against `.github/rulesets/main.json`: `ci-ok`, `DCO`, `Validate PR title`, `security-ok`.
 GitHub reported PR #36 as `blocked` while two of its jobs had failed. Force-push and deletion
-refusal were not exercised.
+of `main` are blocked by rules with no bypass actors (read on 2026-12-23, not tried).
 
 ## Owner actions still required
 
 - [ ] Sign off the threat model.
 - [ ] Check and sign the [Electron and IPC review](electron-ipc-review.md).
 - [x] Read the alerts under **Security → Code scanning** and record them (SEC-014).
-- [ ] Decide whether commits signed off only as `Claude <noreply@anthropic.com>` satisfy the DCO.
-- [ ] Decide on the partial tasks listed under Blockers.
+- [x] Decide whether commits signed off only as `Claude <noreply@anthropic.com>` satisfy the DCO ([decision 11](phase-0-decisions.md)).
+- [ ] Decide on the partial tasks (Luca Bonetti: done on 2026-12-23; Davide Martinelli: open).
 - [ ] Review `SECURITY.md` and the compatibility matrix rows.
 - [ ] Review the evidence records and fill `reviewer`.
-- [ ] Confirm the fixed findings (SEC-015 to SEC-018 first) and decide SEC-003, SEC-004 and SEC-012.
-- [ ] Accept or reject each known limitation, assign owners and file issues.
+- [ ] Confirm the fixed findings (SEC-015 to SEC-018 first) and decide SEC-003 and SEC-004 (Luca Bonetti: accepted; Davide Martinelli: open).
+- [ ] Accept or reject each known limitation (Luca Bonetti: accepted; Davide Martinelli: open). Owners and issues are recorded.
 - [ ] Run the reference-hardware benchmark.
-- [ ] Record the decision to defer Jetson and Raspberry Pi validation (KL-02).
+- [ ] Record the decision to defer Jetson and Raspberry Pi validation, KL-02 (Luca Bonetti: accepted; Davide Martinelli: open).
 - [ ] Create or confirm the `KINEVIUM` Projects board.
 - [ ] Confirm collaborator access.
 - [ ] Finish the [name check](name-check.md).

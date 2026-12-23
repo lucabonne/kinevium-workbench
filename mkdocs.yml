@@ -54,6 +54,7 @@ nav:
       - Repository setup: maintainers/repo-setup.md
       - Name check record: maintainers/name-check.md
       - "Phase 0 exit review": maintainers/phase-0-exit-review.md
+      - "Phase 0 decisions": maintainers/phase-0-decisions.md
       - Known limitations: maintainers/known-limitations.md
       - Electron and IPC review: maintainers/electron-ipc-review.md
       - "P0-01 / E01 evidence": maintainers/evidence/p0-01-e01.md
