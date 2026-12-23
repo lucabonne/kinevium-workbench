@@ -4,7 +4,7 @@ Thanks for helping. This page covers setup, the workflow and the rules every cha
 
 ## Ground rules
 
-- **Sign off every commit** (Developer Certificate of Origin): `git commit -s`. The DCO check blocks PRs with unsigned commits. By signing off you certify you have the right to submit the change under the project's MIT licence ([developercertificate.org](https://developercertificate.org/)).
+- **Sign off every commit** (Developer Certificate of Origin): `git commit -s`. The DCO check blocks PRs with unsigned commits. By signing off you certify you have the right to submit the change under the project's MIT licence ([developercertificate.org](https://developercertificate.org/)). When an AI tool made the commits, the maintainer who merges adds their own `Signed-off-by` line to the squash commit.
 - **PR titles follow [Conventional Commits](https://www.conventionalcommits.org/)**, because PRs are squash-merged and the title becomes the commit message on `main`:
   `feat:`, `fix:`, `docs:`, `ci:`, `refactor:`, `test:`, `chore:`, `security:` — optionally with a scope, e.g. `feat(core): add hardened git wrapper`.
 - **Never commit credentials, tokens, keys or recordings.** Secret scanning with push protection is enabled.
