@@ -7,13 +7,17 @@ Decisions 2, 3, 6 and 7 are security decisions and need their own review.
 "Accept" means that the gap stays documented and the affected feature stays off until its retest
 passes. None of this closes Phase 0: see the [exit review](phase-0-exit-review.md).
 
+**Changed after Davide Martinelli's review of PR #52 on 2026-12-23:** the reason and the condition in
+decision 3, the date for KL-25, the owner of KL-04 (both), and tracking issues in later phases for
+the limitations that pointed to Phase 0 issues. Luca Bonetti accepted the decisions before these changes.
+
 ## Partial tasks
 
 | # | Task | Decision |
 |---|---|---|
 | 1 | P0-04, repository rules | Passed. The live ruleset blocks deletion and force-push of `main` and has no bypass actors. An actual attempt was not made. KL-19 is resolved. |
 | 2 | P0-07, sandbox | Enough for Phase 0. Static inspection moves to Phase 2. The test on a stock Ubuntu 24.04 desktop (KL-12) must pass before launch evaluation (P4-05). |
-| 3 | P0-09, pairing | Enough for Phase 0. Automatic renewal (KL-20) and a test across two machines move to Phase 4. |
+| 3 | P0-09, pairing | Enough for Phase 0. The checklist asks for a prototype, and P0-09 shows renewal of the desktop's certificate with a test clock. Automatic renewal, renewal of the agent's certificate (KL-20) and a test across two machines move to Phase 4, before `serve` is used with a real robot. |
 | 4 | P0-11, storage and network | Enough for Phase 0. Its acceptance passed. Bag replay (KL-15) moves to Phase 5. |
 | 5 | P0-14, evidence collection | Stays partial until the threat model is signed, then passes. |
 
