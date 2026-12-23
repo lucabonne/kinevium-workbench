@@ -1,7 +1,7 @@
 # Known limitations (Phase 0)
 
-For design §23.2 item 3. Luca Bonetti accepted these limitations, their severity (§23.3) and their
-owners on 2026-12-23, except KL-03. **Davide Martinelli has not decided yet.** See
+For design §23.2 item 3. Luca Bonetti and Davide Martinelli accepted these limitations, their
+severity (§23.3) and their owners on 2026-12-23, except KL-03. See
 [Phase 0 decisions](phase-0-decisions.md). A limitation cannot waive a mandatory gate.
 
 "Needed by" is the latest point for the fix. Until the retest passes, the affected feature stays off.
