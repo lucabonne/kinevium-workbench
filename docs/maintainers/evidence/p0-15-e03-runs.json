@@ -1,0 +1,191 @@
+[
+  {
+    "claim": "Candidate reference run; valid only on the recorded reference host.",
+    "commit": "9d91ef1ad487df63a2ec3c7d8ddbdfed07ddc5d2",
+    "design_revision": "v0.13",
+    "environment": {
+      "cpu_count": 8,
+      "kernel": "7.0.0-56-generic",
+      "machine": "x86_64",
+      "os": "Linux-7.0.0-56-generic-x86_64-with-glibc2.39",
+      "processor": "x86_64",
+      "python_implementation": "CPython",
+      "python_version": "3.12.3"
+    },
+    "inputs": {
+      "edge_count": 2000,
+      "fixture_id": "synthetic_graph_500_2000",
+      "fixture_sha256": "97e67715928110949598c2306f5607fae7cad81125eff59f5f8f90f41ae34491",
+      "node_count": 500,
+      "quick": false,
+      "repetitions": 30,
+      "seed": 20261221,
+      "warm_up": 5
+    },
+    "metrics": {
+      "apply_delta_ms": {
+        "median": 55.75106799999219,
+        "n": 30,
+        "p95": 80.53896500001656,
+        "worst": 81.22977299998979
+      },
+      "build_reference_graph_ms": {
+        "median": 35.73305300000129,
+        "n": 30,
+        "p95": 56.25930499999754,
+        "worst": 61.80531900000119
+      },
+      "project_node_graph_ms": {
+        "median": 1.7375169999951368,
+        "n": 30,
+        "p95": 1.7634000000157357,
+        "worst": 1.8537949999881675
+      },
+      "snapshot_json_bytes": 1049013,
+      "snapshot_serialise_json_ms": {
+        "median": 5.651462999992418,
+        "n": 30,
+        "p95": 5.795613000003641,
+        "worst": 5.868263999985857
+      }
+    },
+    "requirement_ids": [
+      "D27",
+      "D72"
+    ],
+    "scenario_ids": [
+      "E03"
+    ],
+    "schema_version": 1,
+    "status": "reference_candidate",
+    "task_ids": [
+      "P0-15"
+    ]
+  },
+  {
+    "claim": "Candidate reference run; valid only on the recorded reference host.",
+    "commit": "9d91ef1ad487df63a2ec3c7d8ddbdfed07ddc5d2",
+    "design_revision": "v0.13",
+    "environment": {
+      "cpu_count": 8,
+      "kernel": "7.0.0-56-generic",
+      "machine": "x86_64",
+      "os": "Linux-7.0.0-56-generic-x86_64-with-glibc2.39",
+      "processor": "x86_64",
+      "python_implementation": "CPython",
+      "python_version": "3.12.3"
+    },
+    "inputs": {
+      "edge_count": 2000,
+      "fixture_id": "synthetic_graph_500_2000",
+      "fixture_sha256": "97e67715928110949598c2306f5607fae7cad81125eff59f5f8f90f41ae34491",
+      "node_count": 500,
+      "quick": false,
+      "repetitions": 30,
+      "seed": 20261221,
+      "warm_up": 5
+    },
+    "metrics": {
+      "apply_delta_ms": {
+        "median": 55.50529949999827,
+        "n": 30,
+        "p95": 80.01058700000385,
+        "worst": 81.15991100001452
+      },
+      "build_reference_graph_ms": {
+        "median": 35.199695500011785,
+        "n": 30,
+        "p95": 55.832027999997536,
+        "worst": 58.25196499998242
+      },
+      "project_node_graph_ms": {
+        "median": 1.6419560000144884,
+        "n": 30,
+        "p95": 1.7966159999787124,
+        "worst": 1.8446770000082324
+      },
+      "snapshot_json_bytes": 1049013,
+      "snapshot_serialise_json_ms": {
+        "median": 5.6882725000093615,
+        "n": 30,
+        "p95": 5.785721000023614,
+        "worst": 5.872551999999587
+      }
+    },
+    "requirement_ids": [
+      "D27",
+      "D72"
+    ],
+    "scenario_ids": [
+      "E03"
+    ],
+    "schema_version": 1,
+    "status": "reference_candidate",
+    "task_ids": [
+      "P0-15"
+    ]
+  },
+  {
+    "claim": "Candidate reference run; valid only on the recorded reference host.",
+    "commit": "9d91ef1ad487df63a2ec3c7d8ddbdfed07ddc5d2",
+    "design_revision": "v0.13",
+    "environment": {
+      "cpu_count": 8,
+      "kernel": "7.0.0-56-generic",
+      "machine": "x86_64",
+      "os": "Linux-7.0.0-56-generic-x86_64-with-glibc2.39",
+      "processor": "x86_64",
+      "python_implementation": "CPython",
+      "python_version": "3.12.3"
+    },
+    "inputs": {
+      "edge_count": 2000,
+      "fixture_id": "synthetic_graph_500_2000",
+      "fixture_sha256": "97e67715928110949598c2306f5607fae7cad81125eff59f5f8f90f41ae34491",
+      "node_count": 500,
+      "quick": false,
+      "repetitions": 30,
+      "seed": 20261221,
+      "warm_up": 5
+    },
+    "metrics": {
+      "apply_delta_ms": {
+        "median": 55.55926299999214,
+        "n": 30,
+        "p95": 80.00511700001312,
+        "worst": 81.94132700000978
+      },
+      "build_reference_graph_ms": {
+        "median": 34.989520500005256,
+        "n": 30,
+        "p95": 55.48138500000732,
+        "worst": 57.61739400000465
+      },
+      "project_node_graph_ms": {
+        "median": 1.6544669999944972,
+        "n": 30,
+        "p95": 1.8152369999882012,
+        "worst": 1.8862090000197895
+      },
+      "snapshot_json_bytes": 1049013,
+      "snapshot_serialise_json_ms": {
+        "median": 5.665018999991389,
+        "n": 30,
+        "p95": 5.836546000011822,
+        "worst": 5.908077000015055
+      }
+    },
+    "requirement_ids": [
+      "D27",
+      "D72"
+    ],
+    "scenario_ids": [
+      "E03"
+    ],
+    "schema_version": 1,
+    "status": "reference_candidate",
+    "task_ids": [
+      "P0-15"
+    ]
+  }
+]

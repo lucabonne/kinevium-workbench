@@ -3,7 +3,7 @@
 Design §23.2 item 4 and §17.2. Draft updated on 2026-12-24. No maintainer has reviewed it.
 
 !!! danger "Recommendation: do not exit Phase 0 yet"
-    Mandatory evidence is missing or blocked, and no reviewer has signed off. An audit on
+    Mandatory evidence is missing or blocked, and most records have no reviewer. An audit on
     2026-12-22 found serious defects that this page had called `Passed`. They are fixed in PR #38
     and PR #39, but no independent reviewer has checked the fixes. See
     [Blockers](#blockers).
@@ -47,7 +47,7 @@ A status is `Passed` only where a completed CI run can be cited. All 13 original
 | P0-12 | Desktop secrets | [#17](https://github.com/lucabonne/kinevium-workbench/issues/17) | Passed | [P0-12](evidence/p0-12-e04.md) | Real `gnome-keyring` in CI (run 51008764975); KWallet untested |
 | P0-13 | App and core connection | [#3](https://github.com/lucabonne/kinevium-workbench/issues/3) | Passed | [P0-13](evidence/p0-13-e02.md) | Real-mutation no-repeat passed (run 50904473750); the app reconciles unknown outcomes (run 51008764975) |
 | P0-14 | Evidence collection | [#18](https://github.com/lucabonne/kinevium-workbench/issues/18) | Partial | [P0-14](evidence/p0-14-e01.md) | No npm advisory open. E01 also needs the threat review; no CodeQL alert is open (SEC-014) |
-| P0-15 | Benchmark inputs and demo | none | Passed | [P0-15](evidence/p0-15-e03.md) | First reference run on 2026-12-24, core operations only; review pending. No §14.3 target is proven |
+| P0-15 | Benchmark inputs and demo | none | Passed | [P0-15](evidence/p0-15-e03.md) | First reference run on 2026-12-24, core operations only; reviewed by Davide Martinelli. No §14.3 target is proven |
 
 ## Security readiness checklist (§17.2)
 
@@ -112,9 +112,8 @@ Other limitations are in [Known limitations](known-limitations.md).
 ## Blockers
 
 1. P0-10: a reviewer accepts the decoder fallbacks.
-2. P0-15: a reviewer accepts the record of the reference run.
-3. No reviewer sign-off on any record or review.
-4. P0-14 waits for the threat model.
+2. Only P0-07 and P0-15 have a reviewer. The other records and reviews have none.
+3. P0-14 waits for the threat model.
 
 Each blocked check needs a responsible maintainer (§17.2). The names below are proposals.
 
@@ -138,10 +137,10 @@ of `main` are blocked by rules with no bypass actors (read on 2026-12-23, not tr
 - [x] Decide whether commits signed off only as `Claude <noreply@anthropic.com>` satisfy the DCO ([decision 11](phase-0-decisions.md)).
 - [x] Decide on the partial tasks (both maintainers, 2026-12-23: [decisions 1 to 5](phase-0-decisions.md)).
 - [ ] Review `SECURITY.md` and the compatibility matrix rows.
-- [ ] Review the evidence records and fill `reviewer`.
+- [ ] Review the evidence records and fill `reviewer` (done: P0-07, P0-15).
 - [ ] Confirm the fixed findings (SEC-015 to SEC-018 first) and decide SEC-003 and SEC-004 (SEC-003 and SEC-004: accepted by both; the fixed findings are still to be confirmed).
 - [x] Accept or reject each known limitation (accepted by both, except KL-03, which stays open). Owners and issues are recorded.
-- [x] Run the reference-hardware benchmark (2026-12-24; review pending).
+- [x] Run the reference-hardware benchmark (2026-12-24, reviewed the same day).
 - [x] Record the decision to defer Jetson and Raspberry Pi validation, KL-02 (accepted by both).
 - [ ] Create or confirm the `KINEVIUM` Projects board.
 - [ ] Confirm collaborator access.
