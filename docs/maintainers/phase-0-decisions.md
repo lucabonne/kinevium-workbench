@@ -34,6 +34,9 @@ The full list, with owners, issues and the latest point for each fix, is in
 
 KL-03, the reference benchmark, is not accepted. It stays open until the run on physical hardware.
 
+**Update, 2026-12-24:** the [reference run](evidence/p0-15-e03.md) and the KL-12 [desktop test](evidence/p0-07-e05.md)
+are done. Both records wait for review.
+
 ## Findings and sign-off
 
 | # | Item | Decision |

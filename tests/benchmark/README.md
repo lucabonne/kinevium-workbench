@@ -49,7 +49,7 @@ Current baseline status for every metric and platform combination: **`target_unm
 
 ## Frozen inputs (P0-15, scenario E03)
 
-[`benchmark_inputs.json`](benchmark_inputs.json) freezes everything a run needs *before* anything is measured: the seed (`20261221`), fixture generators and their sha256 digests (500-node / 2,000-edge synthetic graph, `mixed_robot_ws` manifest and expected faults, offline demo, reference bag definition and content digest), the ROS environment per reference platform, the per-run reference-host fields, the repetition protocol (5 warm-up, at least 30 measured, median / p95 / worst; 10 clean launches for startup; throughput fields) and an exact start/stop measurement point for every benchmark id. Its status is `frozen_inputs_unmeasured`: it contains no measured value. Fixtures that cannot be produced yet are marked `defined_not_generated` with the phase and what is missing.
+[`benchmark_inputs.json`](benchmark_inputs.json) freezes everything a run needs *before* anything is measured: the seed (`20261221`), fixture generators and their sha256 digests (500-node / 2,000-edge synthetic graph, `mixed_robot_ws` manifest and expected faults, offline demo, reference bag definition and content digest), the ROS environment per reference platform, the per-run reference-host fields, the repetition protocol (5 warm-up, at least 30 measured, median / p95 / worst; 10 clean launches for startup; throughput fields) and an exact start/stop measurement point for every benchmark id. Its status is `frozen_inputs_unmeasured`: it contains no performance result. Fixtures that cannot be produced yet are marked `defined_not_generated` with the phase and what is missing.
 
 ```bash
 export PYTHONPATH=core/kinevium_core
@@ -65,7 +65,7 @@ uv run --locked pytest tests/benchmark -q
 
 ### Reference host caveat
 
-No reference hardware exists yet: `reference_host.status` is `pending_owner_first_reference_run`. GitHub-hosted runners may be used only as a harness smoke host and are never a performance reference. Record the fields listed in `reference_host.required_fields` for every run, repeat a stable baseline before changing a threshold, and treat a missing measurement as untested (design §22.5).
+One reference host is recorded, for `jazzy-ubuntu2404-x86_64` (`reference_host.status` is `first_reference_run_recorded`). Its first run on 2026-12-24 covers only the core harness above; see the [P0-15 record](../../docs/maintainers/evidence/p0-15-e03.md). The UI benchmarks and the other platforms remain unmeasured. GitHub-hosted runners may be used only as a harness smoke host and are never a performance reference. Record the fields listed in `reference_host.required_fields` for every run, repeat a stable baseline before changing a threshold, and treat a missing measurement as untested (design §22.5).
 
 ## Validation
 
