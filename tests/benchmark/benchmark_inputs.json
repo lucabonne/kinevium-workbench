@@ -13,7 +13,7 @@
     "D27",
     "D72"
   ],
-  "disclaimer": "These are frozen benchmark INPUTS only. No performance value has been measured on reference hardware; every benchmark in reference_benchmarks.json stays target_unmeasured. A missing measurement remains untested (design \u00a722.5).",
+  "disclaimer": "These are frozen benchmark INPUTS only. Core-only timings from the first reference run are in docs/maintainers/evidence/p0-15-e03.md; every benchmark in reference_benchmarks.json stays target_unmeasured. A missing measurement remains untested (design \u00a722.5).",
   "seed": 20261221,
   "fixtures": {
     "synthetic_graph_500_2000": {
@@ -153,12 +153,12 @@
     }
   },
   "reference_host": {
-    "status": "pending_owner_first_reference_run",
-    "statement": "No reference hardware exists yet. The owner must complete the first reference run on dedicated physical hardware listed in reference_benchmarks.json. GitHub-hosted runners may only be used as a harness smoke host and are never a performance reference.",
+    "status": "first_reference_run_recorded",
+    "statement": "First reference run completed on 2026-12-24 on physical hardware for platform jazzy-ubuntu2404-x86_64. It covers the core-only harness; no UI benchmark was run. The other reference platforms have no host yet. GitHub-hosted runners may only be used as a harness smoke host and are never a performance reference.",
     "smoke_host_allowed": [
       "github_hosted_runner"
     ],
-    "performance_reference_allowed": false,
+    "performance_reference_allowed": true,
     "required_fields": [
       "cpu_model",
       "cpu_cores",
@@ -177,7 +177,27 @@
       "python_version",
       "commit_sha"
     ],
-    "values": null
+    "values": {
+      "platform_profile_id": "jazzy-ubuntu2404-x86_64",
+      "measured_at": "2026-12-24T07:19:15+01:00",
+      "cpu_model": "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx",
+      "cpu_cores": 4,
+      "cpu_threads": 8,
+      "ram_total_mb": 6863,
+      "gpu_model": "AMD Radeon Vega 8 Graphics (integrated)",
+      "gpu_driver_version": "amdgpu (kernel 7.0.0-56-generic), Mesa 25.2.8-0ubuntu0.24.04.5",
+      "kernel_version": "7.0.0-56-generic",
+      "os_release": "Ubuntu 24.04.5 LTS",
+      "display_resolution": "1920x1080",
+      "display_scale": 1.0,
+      "viewport_size": "not applicable: no UI was measured",
+      "power_profile": "balanced (governor schedutil, on mains)",
+      "background_load": "GNOME Wayland session, started 2 min after boot; load average 0.58 / 0.50 / 0.21",
+      "middleware_rmw": "rmw_fastrtps_cpp",
+      "ros_distro": "jazzy",
+      "python_version": "3.12.3",
+      "commit_sha": "9d91ef1ad487df63a2ec3c7d8ddbdfed07ddc5d2"
+    }
   },
   "repetitions": {
     "interactive_latency": {

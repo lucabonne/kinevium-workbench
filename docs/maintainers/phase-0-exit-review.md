@@ -1,6 +1,6 @@
 # Phase 0 exit review (draft)
 
-Design §23.2 item 4 and §17.2. Draft updated on 2026-12-22. No maintainer has reviewed it.
+Design §23.2 item 4 and §17.2. Draft updated on 2026-12-24. No maintainer has reviewed it.
 
 !!! danger "Recommendation: do not exit Phase 0 yet"
     Mandatory evidence is missing or blocked, and no reviewer has signed off. An audit on
@@ -39,7 +39,7 @@ A status is `Passed` only where a completed CI run can be cited. All 13 original
 | P0-04 | Repository baseline | none | Passed | [P0-04](evidence/p0-04-e01.md) | Check detection passed. The live rules block force-push and deletion of `main` with no bypass; read on 2026-12-23, not tried |
 | P0-05 | Trust and exclusions | [#7](https://github.com/lucabonne/kinevium-workbench/issues/7) | Passed | [P0-05](evidence/p0-05-e04.md) | Prototype level. A replaced folder inherited trust until PR #38 (run 51016891693); DerivedStore not wired into production |
 | P0-06 | Restricted Git reads | [#6](https://github.com/lucabonne/kinevium-workbench/issues/6) | Passed | [P0-06](evidence/p0-06-e04.md) | Library level. Prepared repositories could run commands until PR #38 (run 51016891693) |
-| P0-07 | bwrap file grants | [#10](https://github.com/lucabonne/kinevium-workbench/issues/10) | Partial | [P0-07](evidence/p0-07-e05.md) | Sandbox grants passed after the fix in PR #38 (run 51016891693); static inspection untested: no analyser exists; hosted runners only |
+| P0-07 | bwrap file grants | [#10](https://github.com/lucabonne/kinevium-workbench/issues/10) | Partial | [P0-07](evidence/p0-07-e05.md) | Sandbox grants passed after the fix in PR #38 (run 51016891693); static inspection untested: no analyser exists. Stock 24.04 desktop: refused without an AppArmor profile, passed with it (KL-12) |
 | P0-08 | Ubuntu library differences | [#13](https://github.com/lucabonne/kinevium-workbench/issues/13) | Passed | [P0-08](evidence/p0-08-e06.md) | `serve` is a stub |
 | P0-09 | Interactive pairing | [#11](https://github.com/lucabonne/kinevium-workbench/issues/11) | Partial | [P0-09](evidence/p0-09-e06.md) | Pairing, revocation and journald passed (run 51026926435). Renewal is manual and covers only the desktop's certificate (KL-20); loopback only |
 | P0-10 | rosbags | [#14](https://github.com/lucabonne/kinevium-workbench/issues/14) | Passed | [P0-10](evidence/p0-10-e07.md) | Fallbacks recorded and tested (run 50906475636); reviewer to accept them. The app has no raw-data view for unknown fields (KL-24) |
@@ -47,7 +47,7 @@ A status is `Passed` only where a completed CI run can be cited. All 13 original
 | P0-12 | Desktop secrets | [#17](https://github.com/lucabonne/kinevium-workbench/issues/17) | Passed | [P0-12](evidence/p0-12-e04.md) | Real `gnome-keyring` in CI (run 51008764975); KWallet untested |
 | P0-13 | App and core connection | [#3](https://github.com/lucabonne/kinevium-workbench/issues/3) | Passed | [P0-13](evidence/p0-13-e02.md) | Real-mutation no-repeat passed (run 50904473750); the app reconciles unknown outcomes (run 51008764975) |
 | P0-14 | Evidence collection | [#18](https://github.com/lucabonne/kinevium-workbench/issues/18) | Partial | [P0-14](evidence/p0-14-e01.md) | No npm advisory open. E01 also needs the threat review; no CodeQL alert is open (SEC-014) |
-| P0-15 | Benchmark inputs and demo | none | Blocked | [P0-15](evidence/p0-15-e03.md) | No reference host |
+| P0-15 | Benchmark inputs and demo | none | Passed | [P0-15](evidence/p0-15-e03.md) | First reference run on 2026-12-24, core operations only; review pending. No §14.3 target is proven |
 
 ## Security readiness checklist (§17.2)
 
@@ -55,7 +55,7 @@ A status is `Passed` only where a completed CI run can be cited. All 13 original
 |---|---|---|---|
 | 1 | Threat model and trust boundaries | [Threat model](../security/threat-model.md), [P0-01](evidence/p0-01-e01.md) | Blocked: written, maintainer review missing |
 | 2 | Pairing prototype and negative tests; no secret in journald or files | [P0-09](evidence/p0-09-e06.md) | Partial: pairing, revocation, one-year limit, files and journald passed on all four core jobs (run 51026926435). Renewal is incomplete (KL-20); `serve` does not exist yet |
-| 3 | Deny-by-default sandbox grants | [P0-07](evidence/p0-07-e05.md) | Passed at sandbox level (run 51016891693): folder grants with hidden exclusions, single-file grants, traversal, symlink repointing, environment, descriptor, network and marker tests. Folder grants exposed excluded files before PR #38. Open points: KL-21. No consent UI. Hosted runners only |
+| 3 | Deny-by-default sandbox grants | [P0-07](evidence/p0-07-e05.md) | Passed at sandbox level (run 51016891693): folder grants with hidden exclusions, single-file grants, traversal, symlink repointing, environment, descriptor, network and marker tests. Folder grants exposed excluded files before PR #38. Open points: KL-21. No consent UI. Hosted runners and one 24.04 desktop |
 | 4 | Trust and exclusion schema, permission checks, approval binding, hardened Git, locking | [P0-05](evidence/p0-05-e04.md), [P0-06](evidence/p0-06-e04.md), `core/kinevium_core/test/test_trust_policy.py::test_approval_hash_replay_tamper_expiry_and_no_secret_storage` | Passed at library level (run 51016891693). Git reads and folder identity failed the audit and were fixed in PR #38. Not wired into production |
 | 5 | Version and capability negotiation, read-only fallback | `core/kinevium_core/test/test_handshake.py::test_minor_mismatch_connects_read_only_and_refuses_mutating_commands`, `core/kinevium_core/test/test_handshake.py::test_major_mismatch_refused_with_clear_error_and_no_snapshot`, `core/kinevium_agent/test/test_pairing.py::test_protocol_negotiation_mixed_versions_and_unknown_commands` | Passed (`bf6a169`) |
 | 6 | `safeStorage`, D71, leak checks | [P0-12](evidence/p0-12-e04.md), `core/kinevium_core/test/test_credential_leaks.py::test_staged_mode_scans_index_only_and_catches_leaks` | Passed with a mock and with a real `gnome-keyring` (run 51008764975) |
@@ -112,7 +112,7 @@ Other limitations are in [Known limitations](known-limitations.md).
 ## Blockers
 
 1. P0-10: a reviewer accepts the decoder fallbacks.
-2. P0-15: reference-hardware benchmark.
+2. P0-15: a reviewer accepts the record of the reference run.
 3. No reviewer sign-off on any record or review.
 4. P0-14 waits for the threat model.
 
@@ -121,7 +121,6 @@ Each blocked check needs a responsible maintainer (§17.2). The names below are 
 | Blocked check | Affected capability | Responsible (proposed) | Follow-up |
 |---|---|---|---|
 | P0-01, checklist item 1 | Every privileged operation | Both | [#9](https://github.com/lucabonne/kinevium-workbench/issues/9) |
-| P0-15 | Performance targets | Luca Bonetti | [#44](https://github.com/lucabonne/kinevium-workbench/issues/44) |
 | Checklist item 7: Electron review | Desktop app | Davide Martinelli | Sign the review; payload tests are [#49](https://github.com/lucabonne/kinevium-workbench/issues/49) |
 
 ## Repository rules
@@ -142,7 +141,7 @@ of `main` are blocked by rules with no bypass actors (read on 2026-12-23, not tr
 - [ ] Review the evidence records and fill `reviewer`.
 - [ ] Confirm the fixed findings (SEC-015 to SEC-018 first) and decide SEC-003 and SEC-004 (SEC-003 and SEC-004: accepted by both; the fixed findings are still to be confirmed).
 - [x] Accept or reject each known limitation (accepted by both, except KL-03, which stays open). Owners and issues are recorded.
-- [ ] Run the reference-hardware benchmark.
+- [x] Run the reference-hardware benchmark (2026-12-24; review pending).
 - [x] Record the decision to defer Jetson and Raspberry Pi validation, KL-02 (accepted by both).
 - [ ] Create or confirm the `KINEVIUM` Projects board.
 - [ ] Confirm collaborator access.

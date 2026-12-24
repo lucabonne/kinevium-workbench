@@ -146,8 +146,15 @@ def test_ros_environment_and_host_and_repetitions() -> None:
         else:
             assert env["ROS_AUTOMATIC_DISCOVERY_RANGE"] == "LOCALHOST"
     host = INPUTS["reference_host"]
-    assert host["status"] == "pending_owner_first_reference_run"
-    assert host["values"] is None and host["performance_reference_allowed"] is False
+    assert host["status"] == "first_reference_run_recorded"
+    assert host["performance_reference_allowed"] is True
+    values = host["values"]
+    assert all(values.get(field) for field in host["required_fields"])
+    platform = platforms[values["platform_profile_id"]]
+    assert values["ros_distro"] == platform["ros_distro"]
+    assert values["python_version"].startswith(platform["python_version"] + ".")
+    assert platform["os"] in values["os_release"]
+    assert len(values["commit_sha"]) == 40
     lat = INPUTS["repetitions"]["interactive_latency"]
     assert (lat["warm_up"], lat["measured_min"]) == (5, 30)
     assert INPUTS["repetitions"]["startup"]["clean_launches"] == 10
