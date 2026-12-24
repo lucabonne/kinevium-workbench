@@ -1,15 +1,12 @@
 # Phase 0 decisions
 
-Luca Bonetti accepted all 11 decisions on 2026-12-23. They were drafted with an AI assistant.
-**Davide Martinelli has not decided yet**, so none of them counts as a decision of both maintainers.
-Decisions 2, 3, 6 and 7 are security decisions and need their own review.
+Luca Bonetti and Davide Martinelli each accepted all 11 decisions on 2026-12-23. They were drafted with
+an AI assistant. Decisions 2, 3, 6 and 7 are security decisions and still need their own review.
 
 "Accept" means that the gap stays documented and the affected feature stays off until its retest
 passes. None of this closes Phase 0: see the [exit review](phase-0-exit-review.md).
 
-**Changed after Davide Martinelli's review of PR #52 on 2026-12-23:** the reason and the condition in
-decision 3, the plan for KL-12 in decision 2, the date for KL-25, the owner of KL-04 (both), and tracking issues in later phases for
-the limitations that pointed to Phase 0 issues. Luca Bonetti accepted the decisions before these changes and has since agreed to the KL-12 plan.
+**Changed after Davide Martinelli's review of PR #52 on 2026-12-23:** the reason and the condition in decision 3, the plan for KL-12 in decision 2, the date for KL-25, the owner of KL-04 (both), and tracking issues in later phases for the limitations that pointed to Phase 0 issues. Luca Bonetti accepted the decisions before these changes and has since agreed to the KL-12 plan.
 
 ## Partial tasks
 
@@ -50,4 +47,4 @@ are done. Both records wait for review.
 | Maintainer | Decision | Date |
 |---|---|---|
 | Luca Bonetti | Accepted all 11 | 2026-12-23 |
-| Davide Martinelli | Pending | |
+| Davide Martinelli | Accepted all 11, as changed after the review of PR #52 | 2026-12-23 |

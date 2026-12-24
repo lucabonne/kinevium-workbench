@@ -98,8 +98,8 @@ From the [findings register](../security/findings.md), counted as distinct advis
 No CodeQL alert is open, as reported by the owner on 2026-12-22 (SEC-014). The four defects from the audit
 (SEC-015 to SEC-018) are fixed.
 
-SEC-003 and SEC-004 are S3 and accepted by Luca Bonetti; SEC-012 is closed. Davide Martinelli has not
-decided yet. See [Phase 0 decisions](phase-0-decisions.md).
+SEC-003 and SEC-004 are S3 and accepted by both maintainers; SEC-012 is closed. See
+[Phase 0 decisions](phase-0-decisions.md).
 Other limitations are in [Known limitations](known-limitations.md).
 
 ## Outstanding risks
@@ -114,8 +114,7 @@ Other limitations are in [Known limitations](known-limitations.md).
 1. P0-10: a reviewer accepts the decoder fallbacks.
 2. P0-15: a reviewer accepts the record of the reference run.
 3. No reviewer sign-off on any record or review.
-4. Davide Martinelli has not decided on the [Phase 0 decisions](phase-0-decisions.md): whether P0-07,
-   P0-09 and P0-11 are enough for the exit, and the known limitations. P0-14 waits for the threat model.
+4. P0-14 waits for the threat model.
 
 Each blocked check needs a responsible maintainer (§17.2). The names below are proposals.
 
@@ -137,13 +136,13 @@ of `main` are blocked by rules with no bypass actors (read on 2026-12-23, not tr
 - [ ] Check and sign the [Electron and IPC review](electron-ipc-review.md).
 - [x] Read the alerts under **Security → Code scanning** and record them (SEC-014).
 - [x] Decide whether commits signed off only as `Claude <noreply@anthropic.com>` satisfy the DCO ([decision 11](phase-0-decisions.md)).
-- [ ] Decide on the partial tasks (Luca Bonetti: done on 2026-12-23; Davide Martinelli: open).
+- [x] Decide on the partial tasks (both maintainers, 2026-12-23: [decisions 1 to 5](phase-0-decisions.md)).
 - [ ] Review `SECURITY.md` and the compatibility matrix rows.
 - [ ] Review the evidence records and fill `reviewer`.
-- [ ] Confirm the fixed findings (SEC-015 to SEC-018 first) and decide SEC-003 and SEC-004 (Luca Bonetti: accepted; Davide Martinelli: open).
-- [ ] Accept or reject each known limitation (Luca Bonetti: accepted; Davide Martinelli: open). Owners and issues are recorded.
+- [ ] Confirm the fixed findings (SEC-015 to SEC-018 first) and decide SEC-003 and SEC-004 (SEC-003 and SEC-004: accepted by both; the fixed findings are still to be confirmed).
+- [x] Accept or reject each known limitation (accepted by both, except KL-03, which stays open). Owners and issues are recorded.
 - [x] Run the reference-hardware benchmark (2026-12-24; review pending).
-- [ ] Record the decision to defer Jetson and Raspberry Pi validation, KL-02 (Luca Bonetti: accepted; Davide Martinelli: open).
+- [x] Record the decision to defer Jetson and Raspberry Pi validation, KL-02 (accepted by both).
 - [ ] Create or confirm the `KINEVIUM` Projects board.
 - [ ] Confirm collaborator access.
 - [ ] Finish the [name check](name-check.md).
