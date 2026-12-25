@@ -1,8 +1,8 @@
 # Known limitations (Phase 0)
 
 For design §23.2 item 3. Luca Bonetti and Davide Martinelli accepted these limitations, their
-severity (§23.3) and their owners on 2026-12-23, and KL-03 on 2026-12-25. See
-[Phase 0 decisions](phase-0-decisions.md). A limitation cannot waive a mandatory gate.
+severity (§23.3) and their owners on 2026-12-23, and KL-03 and KL-26 to KL-29
+on 2026-12-25. See [Phase 0 decisions](phase-0-decisions.md). A limitation cannot waive a mandatory gate.
 
 "Needed by" is the latest point for the fix. Until the retest passes, the affected feature stays off.
 Accepted licence notices (SEC-003, SEC-004) are in the [findings register](../security/findings.md).
@@ -31,6 +31,10 @@ Accepted licence notices (SEC-003, SEC-004) are in the [findings register](../se
 | KL-23 | Some inputs are refused: Git repositories in the `reftable` format, or with links or `alternates` in their object store (`git clone --shared` or `--reference`), and granted folders with more than 20,000 entries or 512 hidden ones. | The user must convert the repository or grant a smaller folder. | S2 | Davide Martinelli | [#51](https://github.com/lucabonne/kinevium-workbench/issues/51) | Phase 2 | Test with real workspaces and adjust the limits. |
 | KL-24 | The app has no view that marks unknown message fields and shows their raw data (E07). | Undecoded messages cannot be inspected. | S2 | Luca Bonetti | [#55](https://github.com/lucabonne/kinevium-workbench/issues/55) | Phase 3 | E07 passes in the Phase 3 message view. |
 | KL-25 | The app cannot move past Electron 45 yet. Electron 46 removes the `safeStorage` functions the credential store uses, and their replacements silently use a built-in key when the keyring is locked or missing. | Security updates stop for the app when Electron 45 support ends. | S1 | Luca Bonetti | [#61](https://github.com/lucabonne/kinevium-workbench/issues/61) | **27 April 2027**, when support for Electron 45 ends (tentative date, [Electron schedule](https://releases.electronjs.org/schedule), checked 2026-12-23) | The store refuses any data not encrypted with the keyring's own key, and `app/e2e/keyring.e2e.mjs` passes on Electron 46. |
+| KL-26 | On Ubuntu 22.04 the sandbox lacks two protections, because `bwrap` 0.6.1 does not support them: a size limit for the private `/tmp`, and a block on creating sandboxes inside the sandbox. The code leaves them out without a warning. Read from the code and the `bwrap` versions, not tried on 22.04. | A hostile launch file could fill memory through `/tmp`, or reach more of the kernel. Launch evaluation is off today. | S1 | Davide Martinelli | [#56](https://github.com/lucabonne/kinevium-workbench/issues/56) | P4-05 | On 22.04, evaluation has both protections or an equal one, or it is refused; tests cover it. |
+| KL-27 | The writer lock depends on the path. One folder reached through two mount points, for example from the PC and from a container, gets two different locks. Reproduced on 2026-12-25. | Two windows could write to the same project at the same time. | S1 | Davide Martinelli | [#48](https://github.com/lucabonne/kinevium-workbench/issues/48) | Phase 2, before the first workspace write | Two mount points of the same folder share one lock, with a test. |
+| KL-28 | Evaluator output with very deep nesting or a very long number ends in an unhandled Python error instead of a clean refusal. Reproduced on 2026-12-25. The entry point `run_launch_eval` does not validate the output at all yet. | The evaluation fails with an unclear message. Nothing else runs. | S2 | Davide Martinelli | [#56](https://github.com/lucabonne/kinevium-workbench/issues/56) | P4-05 | `run_launch_eval` validates the output, and both cases raise the normal sandbox error, with a test. |
+| KL-29 | The sandbox has no limit on the number of processes, and its memory and CPU limits apply to each process, not to the whole sandbox. | A hostile launch file that starts many processes could slow down or block the computer until the timeout. Launch evaluation is off today. | S1 | Davide Martinelli | [#56](https://github.com/lucabonne/kinevium-workbench/issues/56) | P4-05 | A test that starts many processes stays within one total limit. |
 
 ## Resolved
 
