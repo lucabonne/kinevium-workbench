@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from kinevium_core.git_safe import ExcludedPathError
 from kinevium_core.sandbox import SandboxPolicy, SandboxResult
 from kinevium_core.security import (
     ApprovalBroker,
     ApprovalError,
+    ChannelRules,
     ExclusionPolicy,
     FileGrantBroker,
     LocalTrustStore,
@@ -216,3 +219,88 @@ def test_symlink_repointed_after_resolution_cannot_mount_an_ungranted_file(
     monkeypatch.setattr(workspace_mod, "run_sandboxed", lambda *a, **k: pytest.fail("mounted"))
     with pytest.raises(WorkspaceAccessError):
         security.run_launch_eval(**_call_kwargs(approval.approval_id, command, [link]))
+
+
+def _git(ws: Path, *args: str) -> None:
+    """Run Git without the developer's configuration or ``GIT_*`` variables."""
+    env = {
+        "PATH": os.environ.get("PATH", os.defpath),
+        "HOME": str(ws.parent),
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run(  # noqa: S603
+        ["git", *identity, *args],  # noqa: S607
+        cwd=ws,
+        env=env,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _commit_folder_then_replace_it_with_a_link(ws: Path, folder: str) -> None:
+    """Commit ``folder/config`` with a canary, then commit ``folder`` as a link to ``public``."""
+    (ws / folder).mkdir(parents=True)
+    (ws / folder / "config").write_text("CANARY\n", encoding="utf-8")
+    (ws / "public").mkdir()
+    (ws / "public" / "readme").write_text("hello\n", encoding="utf-8")
+    _git(ws, "add", "-A")
+    _git(ws, "commit", "-q", "-m", "folder")
+    _git(ws, "rm", "-r", "-q", folder)
+    (ws / folder).parent.mkdir(parents=True, exist_ok=True)
+    (ws / folder).symlink_to(ws / "public")
+    _git(ws, "add", "-A")
+    _git(ws, "commit", "-q", "-m", "link")
+
+
+@pytest.mark.parametrize("folder", [".ssh", "nested/.aws"])
+def test_git_history_exclusions_ignore_links_in_the_working_tree(
+    tmp_path: Path, folder: str
+) -> None:
+    security, _store, _grants, _approvals, ws, _checkout_id = _setup(tmp_path)
+    _commit_folder_then_replace_it_with_a_link(ws, folder)
+    reader = security.open_git_reader()
+
+    with pytest.raises(ExcludedPathError):
+        reader.read_blob(f"HEAD~1:{folder}/config")
+    with pytest.raises(ExcludedPathError):
+        reader.rev_parse(f"HEAD~1:{folder}/config")
+    with pytest.raises(ExcludedPathError):
+        reader.diff("HEAD~1", "HEAD", path=f"{folder}/config")
+    assert "CANARY" not in reader.diff("HEAD~1", "HEAD")
+    assert "CANARY" not in reader.diff("HEAD~1")
+    assert all(folder not in entry.path for entry in reader.list_tree("HEAD~1"))
+    assert reader.read_blob("HEAD~1:public/readme") == b"hello\n"
+
+
+def test_git_history_allow_list_applies_to_the_recorded_path(tmp_path: Path) -> None:
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    _git(ws, "init", "-q")
+    _commit_folder_then_replace_it_with_a_link(ws, "private")
+    store = LocalTrustStore(tmp_path / "store")
+    checkout_id, _ = store.get_workspace_trust(ws)
+    policy = ExclusionPolicy.with_defaults(indexing=ChannelRules(allow_paths=("public/**",)))
+    grants = FileGrantBroker(checkout_id, policy, workspace_root=ws)
+    reader = WorkspaceSecurity(ws, store, grants, ApprovalBroker()).open_git_reader()
+
+    with pytest.raises(ExcludedPathError):
+        reader.read_blob("HEAD~1:private/config")
+    assert "CANARY" not in reader.diff("HEAD~1", "HEAD")
+    assert reader.read_blob("HEAD~1:public/readme") == b"hello\n"
+
+
+def test_git_history_still_refuses_a_path_that_now_links_to_an_excluded_folder(
+    tmp_path: Path,
+) -> None:
+    security, _store, _grants, _approvals, ws, _checkout_id = _setup(tmp_path)
+    _commit_folder_then_replace_it_with_a_link(ws, "docs")
+    reader = security.open_git_reader()
+    assert reader.read_blob("HEAD~1:docs/config") == b"CANARY\n"
+
+    (ws / ".ssh").mkdir()
+    (ws / "docs").unlink()
+    (ws / "docs").symlink_to(ws / ".ssh")
+    with pytest.raises(ExcludedPathError):
+        reader.read_blob("HEAD~1:docs/config")

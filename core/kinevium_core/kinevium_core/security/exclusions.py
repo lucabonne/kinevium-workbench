@@ -10,6 +10,7 @@ relative to the workspace root, and symlink escapes outside the root are blocked
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -287,6 +288,23 @@ class ExclusionPolicy(BaseModel):
             candidates.append(link_rel)
 
         return self._evaluate_path_strings(channel, candidates)
+
+    def check_repository_path(
+        self,
+        channel: PolicyChannel,
+        workspace_root: Path,
+        repository_path: str,
+    ) -> PolicyDecision:
+        """Evaluate a path as Git recorded it, possibly in an older commit.
+
+        A link in today's working tree says nothing about what the path held in a commit, so
+        the recorded path must be allowed as written. The ``check_path`` rules apply as well.
+        """
+        recorded = posixpath.normpath(_normalize_rel_posix(repository_path))
+        decision = self._evaluate_path_strings(channel, [recorded])
+        if not decision.allowed:
+            return decision
+        return self.check_path(channel, workspace_root, workspace_root / repository_path)
 
     def _check_named_subject(
         self,
