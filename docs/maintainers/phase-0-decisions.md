@@ -1,6 +1,6 @@
 # Phase 0 decisions
 
-Luca Bonetti and Davide Martinelli each accepted all 11 decisions on 2026-12-23. They were drafted with
+Luca Bonetti and Davide Martinelli each accepted decisions 1 to 11 on 2026-12-23. They were drafted with
 an AI assistant. Decisions 2, 3, 6 and 7 are security decisions and still need their own review.
 
 "Accept" means that the gap stays documented and the affected feature stays off until its retest
@@ -41,6 +41,17 @@ are done. Davide Martinelli [reviewed both records](https://github.com/lucabonne
 | 9 | SEC-003, SEC-004 | Accept as S3. The packages are not redistributed. Check the notices before any wheel or image bundles `numpy`. |
 | 10 | SEC-012 | Closed. PR #37 is closed and PR #41 replaced it. |
 | 11 | Commits signed off only by Claude | Not enough on their own: the DCO is a statement by a person. Luca Bonetti stated on 2026-12-23 for the commits already on `main`: "I have the right to submit these commits under the MIT licence." From now on, the maintainer who merges adds their own `Signed-off-by` line. |
+
+## Added on 2026-12-25: not final yet
+
+These came from the check of the threat model before sign-off. Both maintainers must accept them.
+
+| # | Item | Proposed decision | Davide Martinelli | Luca Bonetti |
+|---|---|---|---|---|
+| 12 | KL-26, sandbox on Ubuntu 22.04 | Accept with a hard block: fix it before launch evaluation (P4-05). | Accepted, 2026-12-25 | |
+| 13 | D67 to D72, recommended defaults | Confirm all six as written in design §17.3. | Accepted, 2026-12-25 | |
+| 14 | KL-27, KL-28, KL-29 | Accept, each with the deadline in the list. | Accepted, 2026-12-25 | |
+| 15 | T-056, unblocking a target without a receipt | Allow it in the prototype only. Before any remote mutation, query the receipt first (§20.1) and authenticate the person ([#47](https://github.com/lucabonne/kinevium-workbench/issues/47)). | Accepted, 2026-12-25 | |
 
 ## Maintainers
 

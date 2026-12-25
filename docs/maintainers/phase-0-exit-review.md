@@ -55,7 +55,7 @@ A status is `Passed` only where a completed CI run can be cited. All 13 original
 |---|---|---|---|
 | 1 | Threat model and trust boundaries | [Threat model](../security/threat-model.md), [P0-01](evidence/p0-01-e01.md) | Blocked: written, maintainer review missing |
 | 2 | Pairing prototype and negative tests; no secret in journald or files | [P0-09](evidence/p0-09-e06.md) | Partial: pairing, revocation, one-year limit, files and journald passed on all four core jobs (run 51026926435). Renewal is incomplete (KL-20); `serve` does not exist yet |
-| 3 | Deny-by-default sandbox grants | [P0-07](evidence/p0-07-e05.md) | Passed at sandbox level (run 51016891693): folder grants with hidden exclusions, single-file grants, traversal, symlink repointing, environment, descriptor, network and marker tests. Folder grants exposed excluded files before PR #38. Open points: KL-21. No consent UI. Hosted runners and one 24.04 desktop |
+| 3 | Deny-by-default sandbox grants | [P0-07](evidence/p0-07-e05.md) | Passed at sandbox level (run 51016891693): folder grants with hidden exclusions, single-file grants, traversal, symlink repointing, environment, descriptor, network and marker tests. Folder grants exposed excluded files before PR #38. Open points: KL-21, KL-26, KL-28, KL-29. No consent UI. Hosted runners and one 24.04 desktop |
 | 4 | Trust and exclusion schema, permission checks, approval binding, hardened Git, locking | [P0-05](evidence/p0-05-e04.md), [P0-06](evidence/p0-06-e04.md), `core/kinevium_core/test/test_trust_policy.py::test_approval_hash_replay_tamper_expiry_and_no_secret_storage` | Passed at library level (run 51016891693). Git reads and folder identity failed the audit and were fixed in PR #38. Not wired into production |
 | 5 | Version and capability negotiation, read-only fallback | `core/kinevium_core/test/test_handshake.py::test_minor_mismatch_connects_read_only_and_refuses_mutating_commands`, `core/kinevium_core/test/test_handshake.py::test_major_mismatch_refused_with_clear_error_and_no_snapshot`, `core/kinevium_agent/test/test_pairing.py::test_protocol_negotiation_mixed_versions_and_unknown_commands` | Passed (`bf6a169`) |
 | 6 | `safeStorage`, D71, leak checks | [P0-12](evidence/p0-12-e04.md), `core/kinevium_core/test/test_credential_leaks.py::test_staged_mode_scans_index_only_and_catches_leaks` | Passed with a mock and with a real `gnome-keyring` (run 51008764975) |
@@ -107,7 +107,7 @@ Other limitations are in [Known limitations](known-limitations.md).
 - The security controls are prototypes. No production path enforces them (KL-06 to KL-09).
 - Remote mutation has no lease (T-047). It must stay disabled.
 - Nothing is proven on robot hardware, on KWallet or with a desktop unlock prompt.
-- 25 of 56 threat rows are `Open`.
+- 27 of 59 threat rows are `Open`.
 
 ## Blockers
 
@@ -139,7 +139,7 @@ of `main` are blocked by rules with no bypass actors (read on 2026-12-23, not tr
 - [ ] Review `SECURITY.md` and the compatibility matrix rows.
 - [ ] Review the evidence records and fill `reviewer` (done: P0-07, P0-15).
 - [ ] Confirm the fixed findings (SEC-015 to SEC-018 first) and decide SEC-003 and SEC-004 (SEC-003 and SEC-004: accepted by both; the fixed findings are still to be confirmed).
-- [x] Accept or reject each known limitation (accepted by both, except KL-03, which stays open). Owners and issues are recorded.
+- [ ] Accept or reject each known limitation (accepted by both, except KL-03 and the newer KL-26 to KL-29, [decisions 12 and 14](phase-0-decisions.md)). Owners and issues are recorded.
 - [x] Run the reference-hardware benchmark (2026-12-24, reviewed the same day).
 - [x] Record the decision to defer Jetson and Raspberry Pi validation, KL-02 (accepted by both).
 - [ ] Create or confirm the `KINEVIUM` Projects board.
