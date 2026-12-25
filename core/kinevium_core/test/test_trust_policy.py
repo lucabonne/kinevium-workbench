@@ -941,3 +941,30 @@ def test_concurrent_trust_changes_are_not_lost(tmp_path: Path) -> None:
     store = LocalTrustStore(store_dir)
     records = [store.get_record(f"{prefix}{i}") for prefix in "abc" for i in range(15)]
     assert [record.state if record else None for record in records] == ["untrusted"] * 45
+
+
+@pytest.mark.parametrize(
+    "rel",
+    ["a\nb/.ssh/config", "a\nb/.aws/config", ".ssh/x\ny", "a\nb/__pycache__/m.pyc", "build/x\ny"],
+)
+def test_exclusions_apply_to_names_with_line_breaks(tmp_path: Path, rel: str) -> None:
+    """Linux allows line breaks in names, so ``**`` has to match them too."""
+    ws = tmp_path / "ws"
+    target = ws / rel
+    target.parent.mkdir(parents=True)
+    target.write_text("CANARY\n", encoding="utf-8")
+    policy = ExclusionPolicy.with_defaults()
+    broker = FileGrantBroker("checkout", policy, workspace_root=ws)
+    broker.grant(client_id="ai", scope_kind="resource", allowed_roots=[ws], mode="read")
+
+    assert not policy.check_path("ai_access", ws, target).allowed
+    assert not policy.check_path("ai_access", ws, target.parent).allowed
+    assert not broker.check_access("ai", target, "read").allowed
+
+
+def test_deny_rules_match_topics_with_line_breaks() -> None:
+    policy = ExclusionPolicy.with_defaults(
+        ai_access=ChannelRules(deny_topics=("/private/**",), allow_paths=("public/**",))
+    )
+    assert not policy.check_topic("ai_access", "/private/a\nb").allowed
+    assert policy.check_topic("ai_access", "/public/a\nb").allowed
