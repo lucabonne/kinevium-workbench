@@ -77,7 +77,8 @@ def _glob_to_regex(pattern: str) -> re.Pattern[str]:
             parts.append(re.escape(norm[idx]))
             idx += 1
     parts.append("$")
-    return re.compile("".join(parts), re.IGNORECASE)
+    # DOTALL: file names may hold line breaks, and ``**`` must not stop at them.
+    return re.compile("".join(parts), re.IGNORECASE | re.DOTALL)
 
 
 def _normalize_rel_posix(value: str) -> str:

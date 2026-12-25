@@ -29,10 +29,13 @@ The full list, with owners, issues and the latest point for each fix, is in
 | 7 | S1: KL-01, KL-09, KL-17, KL-21, KL-25 | Accept, each with the deadline in the list. KL-21 is fixed with a private copy of the inputs. The Electron review still has to be signed in Phase 0. |
 | 8 | S2 and S3: KL-02, KL-05, KL-11 to KL-15, KL-18, KL-20, KL-22 to KL-24 | Accept. For KL-11 the behaviour stays: an unavailable sandbox uses up the approval, and the user approves again. |
 
-KL-03, the reference benchmark, is not accepted. It stays open until the run on physical hardware.
+KL-03, the reference benchmark, was not part of these decisions. It stayed open until the run on physical hardware.
 
 **Update, 2026-12-24:** the [reference run](evidence/p0-15-e03.md) and the KL-12 [desktop test](evidence/p0-07-e05.md)
-are done. Davide Martinelli [reviewed both records](https://github.com/lucabonne/kinevium-workbench/pull/64#issuecomment-8044528028). What remains of KL-03 is not accepted yet.
+are done. Davide Martinelli [reviewed both records](https://github.com/lucabonne/kinevium-workbench/pull/64#issuecomment-8044528028).
+
+**Update, 2026-12-25:** both maintainers accept what remains of KL-03 as S2, with P8-02 as the latest point
+([Davide Martinelli](https://github.com/lucabonne/kinevium-workbench/pull/65#issuecomment-8050699690), and Luca Bonetti on 2026-12-25). Until then, no §14.3 target is claimed as met.
 
 ## Findings and sign-off
 

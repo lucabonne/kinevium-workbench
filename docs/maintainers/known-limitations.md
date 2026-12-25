@@ -1,8 +1,8 @@
 # Known limitations (Phase 0)
 
 For design §23.2 item 3. Luca Bonetti and Davide Martinelli accepted these limitations, their
-severity (§23.3) and their owners on 2026-12-23, except KL-03 and the newer KL-26 to KL-29. See
-[Phase 0 decisions](phase-0-decisions.md). A limitation cannot waive a mandatory gate.
+severity (§23.3) and their owners on 2026-12-23, and KL-03 on 2026-12-25. KL-26 to KL-29
+are newer and not accepted by both yet. See [Phase 0 decisions](phase-0-decisions.md). A limitation cannot waive a mandatory gate.
 
 "Needed by" is the latest point for the fix. Until the retest passes, the affected feature stays off.
 Accepted licence notices (SEC-003, SEC-004) are in the [findings register](../security/findings.md).
@@ -11,7 +11,7 @@ Accepted licence notices (SEC-003, SEC-004) are in the [findings register](../se
 |---|---|---|---|---|---|---|---|
 | KL-01 | The credential store is tested in CI with a real GNOME keyring, but not with KWallet and not on a desktop with its own unlock prompt. After a locked start the app must be restarted, because Chromium checks the keyring once per process. | Saving agent credentials on KDE, or after unlocking the keyring late. | S1 (no workaround is verified on KDE) | Luca Bonetti | [#59](https://github.com/lucabonne/kinevium-workbench/issues/59) | Phase 4, before agent credentials are stored | Run the locked, missing and healthy cases on a real GNOME and a real KDE desktop. |
 | KL-02 | No Jetson (JetPack 6) or Raspberry Pi hardware validation. The design places the ARM64 field test after Phase 0, so this is a deferral to record, not a Phase 0 gate. | Users on robot hardware. CI runners do not show behaviour on these boards. | S2 (was S1) | Both | [#43](https://github.com/lucabonne/kinevium-workbench/issues/43) | Phase 4 | Run the checks on a Jetson and a Pi and add matrix rows. |
-| KL-03 | The first reference run (2026-12-24) covers four core operations on one platform. UI targets and the other platforms are unmeasured. | Performance targets are unproven. | S2 | Luca Bonetti | [#44](https://github.com/lucabonne/kinevium-workbench/issues/44) | P8-02 (the rest is not accepted yet) | The first run is done and [reviewed](evidence/p0-15-e03.md). Each §14.3 target is measured in the phase that builds the feature. |
+| KL-03 | The first reference run (2026-12-24) covers four core operations on one platform. UI targets and the other platforms are unmeasured. | Performance targets are unproven. | S2 | Luca Bonetti | [#44](https://github.com/lucabonne/kinevium-workbench/issues/44) | P8-02 | The first run is done and [reviewed](evidence/p0-15-e03.md). Each §14.3 target is measured on reference hardware. Until then, none is claimed as met. |
 | KL-04 | T-047 is Open: no target-side lease or coordinator. | Two operators could act on one target. Remote mutation must stay disabled. | S0 | Both | [#45](https://github.com/lucabonne/kinevium-workbench/issues/45) | **Before any remote mutation** (Phase 4) | Phase 4 lease conflict, takeover and lease-loss tests pass. |
 | KL-05 | `kinevium-agent serve` is a stub (Phase 4). A revoke cannot reach a running service. | No remote target can be used. | S2 | Davide Martinelli | [#46](https://github.com/lucabonne/kinevium-workbench/issues/46) | Phase 4 | `serve` runs and the pairing, revocation and version-refusal tests pass against it. |
 | KL-06 | `WorkspaceSecurity` is a prototype. No production code path uses it. | Trust, grant and approval checks do not yet protect any user action. | S0 | Davide Martinelli | [#53](https://github.com/lucabonne/kinevium-workbench/issues/53) | **Before Phase 2 opens real workspaces** | Every privileged path goes through it, with denial tests, before the path is enabled. |
