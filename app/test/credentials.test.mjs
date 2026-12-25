@@ -8,6 +8,7 @@ import test from 'node:test';
 import {
   CredentialStoreError,
   FALLBACK_WARNING_TEXT,
+  LEFTOVER_FALLBACK_WARNING_TEXT,
   createCredentialStore,
 } from '../electron/credentials.mjs';
 
@@ -277,6 +278,77 @@ test('explicit consented 0600 fallback creates private files outside workspace w
   assert.equal(reloaded.get('saved_before_opt_in'), secret);
   assert.equal(reloaded.delete('saved_before_opt_in'), true);
   assert.equal(reloaded.get('saved_before_opt_in'), undefined);
+});
+
+test('the warning stays while an unencrypted fallback file is on disk, in every mode', (t) => {
+  const root = makeTempDir(t);
+  const healthy = makeMockSafeStorage();
+  const locked = makeMockSafeStorage({ available: false });
+  const open = (name, mock) =>
+    createCredentialStore({
+      safeStorage: mock.safeStorage,
+      stateDir: path.join(root, name),
+      platform: 'linux',
+    });
+  const withFallback = (name) => {
+    const store = open(name, locked);
+    store.enableFallbackFile({ consentGiven: true });
+    store.set('agent', makeSecret());
+    return { store, file: path.join(root, name, 'credentials.fallback.json') };
+  };
+  const assertLeftover = (store, mode) => {
+    const status = store.getStatus();
+    assert.equal(status.mode, mode);
+    assert.equal(status.fallbackFilePresent, true);
+    assert.equal(status.fallbackWarningActive, true);
+    assert.equal(status.warning, LEFTOVER_FALLBACK_WARNING_TEXT);
+  };
+
+  // Switched to session-only memory.
+  const { store } = withFallback('session');
+  store.useSessionOnly();
+  assertLeftover(store, 'session_only');
+
+  // A keyring store exists too, for example after an interrupted migration.
+  const { file } = withFallback('both');
+  const plaintext = fs.readFileSync(file);
+  open('both', healthy).migrateFallbackToKeyring();
+  assert.equal(open('both', healthy).getStatus().warning, null);
+  fs.writeFileSync(file, plaintext, { mode: 0o600 });
+  assertLeftover(open('both', healthy), 'keyring');
+  const lockedBoth = open('both', locked);
+  assertLeftover(lockedBoth, 'keyring_locked');
+  lockedBoth.retryKeyring();
+  assertLeftover(lockedBoth, 'keyring_locked');
+
+  // The file or its directory is refused at start.
+  fs.chmodSync(withFallback('loose').file, 0o644);
+  assertLeftover(open('loose', locked), 'session_only');
+  fs.writeFileSync(withFallback('damaged').file, '{');
+  assertLeftover(open('damaged', locked), 'session_only');
+  withFallback('loose-dir');
+  fs.chmodSync(path.join(root, 'loose-dir'), 0o755);
+  assertLeftover(open('loose-dir', locked), 'session_only');
+});
+
+test('a locked keyring offers a retry on first use, basic_text does not', (t) => {
+  const stateDir = path.join(makeTempDir(t), 'state');
+  const open = (mock) =>
+    createCredentialStore({ safeStorage: mock.safeStorage, stateDir, platform: 'linux' });
+
+  const mock = makeMockSafeStorage({ available: false });
+  const store = open(mock);
+  assert.equal(store.getStatus().mode, 'session_only');
+  assert.equal(store.getStatus().availableActions.includes('retry_keyring'), true);
+  assert.equal(store.retryKeyring().mode, 'session_only');
+  mock.state.available = true;
+  const ready = store.retryKeyring();
+  assert.equal(ready.mode, 'keyring');
+  assert.equal(ready.availableActions.includes('retry_keyring'), false);
+  assert.equal(fs.existsSync(stateDir), false);
+
+  const basic = open(makeMockSafeStorage({ backend: 'basic_text' }));
+  assert.equal(basic.getStatus().availableActions.includes('retry_keyring'), false);
 });
 
 test('refuses enabling fallback file when a verified keyring is healthy', (t) => {

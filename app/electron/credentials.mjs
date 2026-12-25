@@ -13,6 +13,11 @@ export const FALLBACK_WARNING_TEXT =
   'No verified OS keyring is available. Credentials stored in the local 0600 fallback file ' +
   'can be read by other processes running as your user. Prefer session-only memory when possible.';
 
+/** Shown when a fallback file is on disk but not in use. */
+export const LEFTOVER_FALLBACK_WARNING_TEXT =
+  'An unencrypted credential file (credentials.fallback.json) is still on disk. ' +
+  'Other processes running as your user can read it.';
+
 const KEYRING_FILENAME = 'credentials.keyring.json';
 const FALLBACK_FILENAME = 'credentials.fallback.json';
 const KEYRING_FORMAT = 'safeStorage-v1';
@@ -442,7 +447,6 @@ export function createCredentialStore({
   let keyringAvailable = false;
   let existingKeyringStore = false;
   let fallbackFilePresent = false;
-  let fallbackWarningActive = false;
   let errorCode = null;
 
   /** @type {Map<string, string>} */
@@ -599,7 +603,6 @@ export function createCredentialStore({
     const probe = inspectBackend();
     backend = probe.backend;
     keyringAvailable = probe.available;
-    fallbackWarningActive = false;
     errorCode = null;
     existingKeyringStore = false;
     fallbackFilePresent = false;
@@ -616,6 +619,12 @@ export function createCredentialStore({
     } catch (err) {
       errorCode = err instanceof CredentialStoreError ? err.code : 'filesystem_error';
       logEvent(logger, 'warn', 'credential_state_dir_rejected', { code: errorCode });
+      // The directory is refused, but a fallback file inside it must still be reported.
+      try {
+        fallbackFilePresent = lstatOrNull(fallbackFile) !== null;
+      } catch {
+        // Not readable for this user either.
+      }
     }
 
     if (dirReady) {
@@ -651,7 +660,6 @@ export function createCredentialStore({
           const rawFallback = readPrivateFileUtf8(fallbackFile, uid);
           fallbackEntries = loadFallbackPayload(rawFallback ?? '');
           mode = 'fallback_file';
-          fallbackWarningActive = true;
           logEvent(logger, 'warn', 'credential_fallback_active', {
             keyringAvailable,
             backend,
@@ -660,7 +668,6 @@ export function createCredentialStore({
         } catch (err) {
           errorCode = err instanceof CredentialStoreError ? err.code : 'fallback_rejected';
           mode = 'session_only';
-          fallbackWarningActive = false;
           logEvent(logger, 'warn', 'credential_fallback_rejected', { code: errorCode });
           return;
         }
@@ -688,9 +695,17 @@ export function createCredentialStore({
       availableActions.push('retry_keyring', 'session_only');
     } else if (mode === 'session_only' && !keyringAvailable && !existingKeyringStore) {
       availableActions.push('session_only', 'enable_fallback_file');
+      if (SUPPORTED_LINUX_BACKENDS.has(backend)) {
+        // A real keyring is selected but locked or not running: retry before using plaintext.
+        availableActions.push('retry_keyring');
+      }
     }
     if (fallbackMigrationAvailable) {
       availableActions.push('migrate_fallback_to_keyring');
+    }
+    let warning = null;
+    if (fallbackFilePresent) {
+      warning = mode === 'fallback_file' ? FALLBACK_WARNING_TEXT : LEFTOVER_FALLBACK_WARNING_TEXT;
     }
     return Object.freeze({
       mode,
@@ -698,9 +713,10 @@ export function createCredentialStore({
       keyringAvailable,
       existingKeyringStore,
       fallbackFilePresent,
-      fallbackWarningActive,
+      // The warning follows the file, not the mode: plaintext on disk is always reported.
+      fallbackWarningActive: fallbackFilePresent,
       fallbackMigrationAvailable,
-      warning: fallbackWarningActive ? FALLBACK_WARNING_TEXT : null,
+      warning,
       stateDir: normalizedStateDir,
       errorCode,
       availableActions: Object.freeze(availableActions),
@@ -761,7 +777,6 @@ export function createCredentialStore({
       );
       fallbackEntries = next;
       fallbackFilePresent = true;
-      fallbackWarningActive = true;
       return;
     }
 
@@ -854,7 +869,6 @@ export function createCredentialStore({
 
   function useSessionOnly() {
     mode = 'session_only';
-    fallbackWarningActive = false;
     logEvent(logger, 'info', 'credential_switched_session_only', {
       existingKeyringStore,
       fallbackFilePresent,
@@ -886,7 +900,6 @@ export function createCredentialStore({
         const rawKeyring = readPrivateFileUtf8(keyringFile, uid);
         keyringEntries = decryptPayload(rawKeyring ?? '');
         mode = 'keyring';
-        fallbackWarningActive = false;
         errorCode = null;
         logEvent(logger, 'info', 'credential_keyring_unlocked', { backend });
       } catch (err) {
@@ -907,7 +920,6 @@ export function createCredentialStore({
     }
 
     mode = 'keyring';
-    fallbackWarningActive = false;
     errorCode = null;
     logEvent(logger, 'info', 'credential_keyring_ready', { backend });
     return getStatus();
@@ -962,7 +974,6 @@ export function createCredentialStore({
     fallbackEntries = next;
     mode = 'fallback_file';
     fallbackFilePresent = true;
-    fallbackWarningActive = true;
     errorCode = null;
     logEvent(logger, 'warn', 'credential_fallback_enabled', { backend });
 
@@ -988,7 +999,6 @@ export function createCredentialStore({
     const rawFallback = readPrivateFileUtf8(fallbackFile, uid);
     if (rawFallback === null) {
       fallbackFilePresent = false;
-      fallbackWarningActive = false;
       throw new CredentialStoreError(
         'fallback_missing',
         'No fallback credential file exists to migrate.',
@@ -1068,7 +1078,6 @@ export function createCredentialStore({
     fallbackEntries = new Map();
     existingKeyringStore = true;
     fallbackFilePresent = false;
-    fallbackWarningActive = false;
     mode = 'keyring';
     errorCode = null;
     logEvent(logger, 'info', 'credential_fallback_migrated', {

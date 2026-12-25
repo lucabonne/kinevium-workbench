@@ -76,7 +76,7 @@ async function offerRestartForKeyring() {
   const options = {
     type: 'question',
     title: 'KINEVIUM',
-    message: 'The keyring is still locked for this session',
+    message: 'The keyring is still locked or unavailable for this session',
     detail:
       'KINEVIUM can only read the keyring when it starts. Unlock the keyring in your desktop ' +
       'first, then restart KINEVIUM. Credentials kept for this session only are lost on restart.',

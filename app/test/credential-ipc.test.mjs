@@ -260,34 +260,36 @@ test('missing store reports store_unavailable to trusted callers', async () => {
   assert.deepEqual(res, { ok: false, code: 'store_unavailable' });
 });
 
-test('retry offers a restart only while an existing keyring store stays locked', async (t) => {
-  const stateDir = path.join(makeTempDir(t), 'state');
-  const real = keyringSafeStorage();
-  createCredentialStore({ safeStorage: real, stateDir, platform: 'linux' }).set('k', 'v');
-  let available = false;
-  const store = createCredentialStore({
-    safeStorage: { ...real, isEncryptionAvailable: () => available },
-    stateDir,
-    platform: 'linux',
+for (const existing of [true, false]) {
+  test(`retry offers a restart only while the keyring stays locked (${existing ? 'existing store' : 'first use'})`, async (t) => {
+    const stateDir = path.join(makeTempDir(t), 'state');
+    const real = keyringSafeStorage();
+    if (existing) createCredentialStore({ safeStorage: real, stateDir, platform: 'linux' }).set('k', 'v');
+    let available = false;
+    const store = createCredentialStore({
+      safeStorage: { ...real, isEncryptionAvailable: () => available },
+      stateDir,
+      platform: 'linux',
+    });
+    const handlers = new Map();
+    let offers = 0;
+    registerCredentialIpc({
+      ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) },
+      store,
+      isTrusted: () => true,
+      confirmFallback: async () => false,
+      offerRestart: async () => {
+        offers += 1;
+      },
+    });
+    const retry = () => handlers.get(CREDENTIAL_CHANNELS.retryKeyring)({});
+    assert.equal((await retry()).status.state, existing ? 'locked' : 'session-only');
+    assert.equal(offers, 1);
+    available = true;
+    assert.equal((await retry()).status.state, 'keyring');
+    assert.equal(offers, 1);
   });
-  const handlers = new Map();
-  let offers = 0;
-  registerCredentialIpc({
-    ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) },
-    store,
-    isTrusted: () => true,
-    confirmFallback: async () => false,
-    offerRestart: async () => {
-      offers += 1;
-    },
-  });
-  const retry = () => handlers.get(CREDENTIAL_CHANNELS.retryKeyring)({});
-  assert.equal((await retry()).status.state, 'locked');
-  assert.equal(offers, 1);
-  available = true;
-  assert.equal((await retry()).status.state, 'keyring');
-  assert.equal(offers, 1);
-});
+}
 
 test('only the app page itself counts as the app, not other local files or look-alike origins', () => {
   const opts = { appUrl: APP_URL };

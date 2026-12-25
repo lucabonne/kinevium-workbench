@@ -241,6 +241,31 @@ describe(
       assert.deepEqual(fs.readFileSync(keyringFile()), stored);
     });
 
+    it('locked on first use: offers a retry and a restart, and writes nothing', async () => {
+      await storeWithHealthyKeyring(); // Creates the default collection; the store is not kept.
+      fs.rmSync(keyringFile());
+      await stop(keyring);
+      await startKeyring({ unlocked: false });
+
+      await launch();
+      const first = await status();
+      assert.equal(first.state, 'session-only');
+      assert.equal(first.availableActions.includes('retry_keyring'), true);
+      await app.evaluate(({ dialog }) => {
+        globalThis.__e2eDialogs = [];
+        dialog.showMessageBox = async (...args) => {
+          globalThis.__e2eDialogs.push(args.at(-1).message);
+          return { response: 0, checkboxChecked: false };
+        };
+      });
+      assert.equal((await call('retryKeyring')).status.state, 'session-only');
+      const dialogs = await app.evaluate(() => globalThis.__e2eDialogs);
+      assert.equal(dialogs.length, 1);
+      assert.match(dialogs[0], /still locked/);
+      assert.equal(fs.existsSync(keyringFile()), false);
+      assert.equal(fs.existsSync(fallbackFile()), false);
+    });
+
     it('absent with an existing store: stays locked and never downgrades it', async () => {
       await storeWithHealthyKeyring();
       const stored = fs.readFileSync(keyringFile());
