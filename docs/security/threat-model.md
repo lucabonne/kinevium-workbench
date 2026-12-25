@@ -149,7 +149,7 @@ Light mapping of the main rows to the v0.13 §22.1 tasks (`P0-xx`) and scenarios
 
 Every security-relevant decision from design v0.13 maps to §4 above. T-059 also covers D24.
 
-D67–D72 are recommended defaults in the design (§17.3), not settled decisions. The proposal to confirm them is decision 13 in [Phase 0 decisions](../maintainers/phase-0-decisions.md).
+D67–D72 are recommended defaults in the design (§17.3), not settled decisions. Both maintainers confirmed them on 2026-12-25: decision 13 in [Phase 0 decisions](../maintainers/phase-0-decisions.md).
 
 | Decision | Threat ID(s) | Decision | Threat ID(s) | Decision | Threat ID(s) |
 |---|---|---|---|---|---|

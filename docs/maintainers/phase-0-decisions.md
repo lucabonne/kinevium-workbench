@@ -45,20 +45,23 @@ are done. Davide Martinelli [reviewed both records](https://github.com/lucabonne
 | 10 | SEC-012 | Closed. PR #37 is closed and PR #41 replaced it. |
 | 11 | Commits signed off only by Claude | Not enough on their own: the DCO is a statement by a person. Luca Bonetti stated on 2026-12-23 for the commits already on `main`: "I have the right to submit these commits under the MIT licence." From now on, the maintainer who merges adds their own `Signed-off-by` line. |
 
-## Added on 2026-12-25: not final yet
+## Added on 2026-12-25
 
-These came from the check of the threat model before sign-off. Both maintainers must accept them.
+These came from the check of the threat model before sign-off. Both maintainers accepted them
+([Luca Bonetti in PR #67](https://github.com/lucabonne/kinevium-workbench/pull/67#issuecomment-8072964480)). This is not the sign-off of the threat model.
 
-| # | Item | Proposed decision | Davide Martinelli | Luca Bonetti |
+| # | Item | Decision | Davide Martinelli | Luca Bonetti |
 |---|---|---|---|---|
-| 12 | KL-26, sandbox on Ubuntu 22.04 | Accept with a hard block: fix it before launch evaluation (P4-05). | Accepted, 2026-12-25 | |
-| 13 | D67 to D72, recommended defaults | Confirm all six as written in design §17.3. | Accepted, 2026-12-25 | |
-| 14 | KL-27, KL-28, KL-29 | Accept, each with the deadline in the list. | Accepted, 2026-12-25 | |
-| 15 | T-056, unblocking a target without a receipt | Allow it in the prototype only. Before any remote mutation, query the receipt first (§20.1) and authenticate the person ([#47](https://github.com/lucabonne/kinevium-workbench/issues/47)). | Accepted, 2026-12-25 | |
+| 12 | KL-26, sandbox on Ubuntu 22.04 | Accept with a hard block: fix it before launch evaluation (P4-05). | Accepted, 2026-12-25 | Accepted, 2026-12-25 |
+| 13 | D67 to D72, recommended defaults | Confirm all six as written in design §17.3. | Accepted, 2026-12-25 | Accepted, 2026-12-25 |
+| 14 | KL-27, KL-28, KL-29 | Accept, each with the deadline in the list. | Accepted, 2026-12-25 | Accepted, 2026-12-25 |
+| 15 | T-056, unblocking a target without a receipt | Allow it in the prototype only. Before any remote mutation, query the receipt first (§20.1) and authenticate the person ([#47](https://github.com/lucabonne/kinevium-workbench/issues/47)). | Accepted, 2026-12-25 | Accepted, 2026-12-25 |
 
 ## Maintainers
 
 | Maintainer | Decision | Date |
 |---|---|---|
-| Luca Bonetti | Accepted all 11 | 2026-12-23 |
-| Davide Martinelli | Accepted all 11, as changed after the review of PR #52 | 2026-12-23 |
+| Luca Bonetti | Accepted decisions 1 to 11 | 2026-12-23 |
+| Luca Bonetti | Accepted decisions 12 to 15 | 2026-12-25 |
+| Davide Martinelli | Accepted decisions 1 to 11, as changed after the review of PR #52 | 2026-12-23 |
+| Davide Martinelli | Accepted decisions 12 to 15 | 2026-12-25 |

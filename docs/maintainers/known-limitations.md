@@ -1,8 +1,8 @@
 # Known limitations (Phase 0)
 
 For design §23.2 item 3. Luca Bonetti and Davide Martinelli accepted these limitations, their
-severity (§23.3) and their owners on 2026-12-23, and KL-03 on 2026-12-25. KL-26 to KL-29
-are newer and not accepted by both yet. See [Phase 0 decisions](phase-0-decisions.md). A limitation cannot waive a mandatory gate.
+severity (§23.3) and their owners on 2026-12-23, and KL-03 and KL-26 to KL-29
+on 2026-12-25. See [Phase 0 decisions](phase-0-decisions.md). A limitation cannot waive a mandatory gate.
 
 "Needed by" is the latest point for the fix. Until the retest passes, the affected feature stays off.
 Accepted licence notices (SEC-003, SEC-004) are in the [findings register](../security/findings.md).
