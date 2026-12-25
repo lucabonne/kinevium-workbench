@@ -139,7 +139,7 @@ of `main` are blocked by rules with no bypass actors (read on 2026-12-23, not tr
 - [ ] Review `SECURITY.md` and the compatibility matrix rows.
 - [ ] Review the evidence records and fill `reviewer` (done: P0-07, P0-15).
 - [ ] Confirm the fixed findings (SEC-015 to SEC-018 first) and decide SEC-003 and SEC-004 (SEC-003 and SEC-004: accepted by both; the fixed findings are still to be confirmed).
-- [x] Accept or reject each known limitation (accepted by both, except KL-03, which stays open). Owners and issues are recorded.
+- [x] Accept or reject each known limitation (accepted by both; KL-03 on 2026-12-25). Owners and issues are recorded.
 - [x] Run the reference-hardware benchmark (2026-12-24, reviewed the same day).
 - [x] Record the decision to defer Jetson and Raspberry Pi validation, KL-02 (accepted by both).
 - [ ] Create or confirm the `KINEVIUM` Projects board.
