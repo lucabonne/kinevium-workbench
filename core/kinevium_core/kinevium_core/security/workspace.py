@@ -83,7 +83,7 @@ class WorkspaceSecurity:
         root = self._workspace_root
 
         def is_excluded(raw_path: str) -> bool:
-            return not policy.check_path(self._git_channel, root, root / raw_path).allowed
+            return not policy.check_repository_path(self._git_channel, root, raw_path).allowed
 
         return HardenedGitReader(root, is_excluded, timeout_seconds=timeout_seconds)
 
