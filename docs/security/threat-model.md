@@ -1,6 +1,6 @@
 # Threat model
 
-> **Status:** Phase 0 baseline (21 December 2026) — Issue [#9](https://github.com/lucabonne/kinevium-workbench/issues/9). Aligned with design specification v0.13. Every security-relevant decision (D29–D72) in the [design document](../design.md) maps to at least one row in §4. Controls marked `Open` are not yet implemented or verified; `Phase 0 Prototype` indicates baseline code exists in the repository without completed negative-test evidence.
+> **Status:** Phase 0 baseline, signed by both maintainers (see [Sign-off](#sign-off)) — Issue [#9](https://github.com/lucabonne/kinevium-workbench/issues/9). Aligned with design specification v0.13. Every security-relevant decision (D29–D72) in the [design document](../design.md) maps to at least one row in §4. Controls marked `Open` are not yet implemented or verified; `Phase 0 Prototype` indicates baseline code exists in the repository without completed negative-test evidence.
 >
 > **`Prototype` does not mean that users are protected.** Most of these controls are tested as libraries, and the app does not use them yet (KL-06 to KL-09 in [Known limitations](../maintainers/known-limitations.md)). In the Mitigation column, **Not yet** marks an important part that is missing today; the Evidence column lists what is still to be tested.
 
@@ -205,3 +205,19 @@ Per §15.4, high-risk unmitigated defects in relevant security boundaries block 
 | 22 December 2026 | Two Phase 0 audits (AI-assisted; pending maintainer sign-off) | Core, agent and app at `b042a21` and `826a62b` | Nine defects, SEC-015 to SEC-023, fixed and recorded in the [findings register](findings.md). A maintainer still has to confirm the fixes |
 | 25 December 2026 | Check before sign-off (AI-assisted; requested by Davide Martinelli; pending maintainer sign-off) | All rows compared with design v0.13, the code and the tests at `b5deb72` | One defect in the Git exclusions, fixed separately in PR #66. Rows that promised more than the code does are corrected and marked **Not yet**; T-057 to T-059 and KL-26 to KL-29 added. 59 rows: 32 `Prototype`, 27 `Open`. No security gate passed |
 | 25 December 2026 | Luca Bonetti (AI-assisted), in [PR #67](https://github.com/lucabonne/kinevium-workbench/pull/67#issuecomment-8076651836) | The other 10 rows Luca owns (T-011, T-016 to T-022, T-049, T-050), against the code and tests at `2a7b42c` | Confirmed with corrections to T-016, T-049 and T-050, now included. This is not the sign-off |
+| 27 December 2026 | Luca Bonetti and Davide Martinelli | The whole document, as merged in PR #70 (`234cdef`) | Signed, see [Sign-off](#sign-off). 59 rows: 32 `Prototype`, 27 `Open`. This covers the entries above marked as pending sign-off, but does not confirm the fixes in the findings register |
+
+### Sign-off
+
+By signing, each maintainer confirms that:
+
+- the threats, owners, mitigations and planned tests in this document are complete and accurate as far as they know;
+- the statuses are honest: 27 of the 59 threats are still `Open`, and `Prototype` does not mean that users are protected;
+- they accept the residual risks in §5, with the conditions written there.
+
+It does not mean that the open threats are fixed, that Phase 0 is finished, or that KINEVIUM has been audited (D56).
+
+| Maintainer | Decision | Date |
+|---|---|---|
+| Luca Bonetti | Pending | |
+| Davide Martinelli | Pending | |

@@ -28,12 +28,13 @@ Design §23.2 item 4 and §17.2. Draft updated on 2026-12-24. No maintainer has 
 
 ## Tasks
 
-A status is `Passed` only where a completed CI run can be cited. All 13 original issues (#3, #4,
+A status is `Passed` only where a completed CI run can be cited, except P0-01, where the evidence
+is the signed document. All 13 original issues (#3, #4,
 #6, #7, #9, #10, #11, #13, #14, #15, #16, #17, #18) were open on 2026-12-21.
 
 | Task | Subject | Issue | Status | Record | Notes |
 |---|---|---|---|---|---|
-| P0-01 | Trust boundaries | [#9](https://github.com/lucabonne/kinevium-workbench/issues/9) | Untested | [P0-01](evidence/p0-01-e01.md) | Threat model not signed; T-056 connectivity tests passed (run 50904473750); T-047 Open. The document itself is the evidence, so only a maintainer can close this |
+| P0-01 | Trust boundaries | [#9](https://github.com/lucabonne/kinevium-workbench/issues/9) | Passed | [P0-01](evidence/p0-01-e01.md) | [Signed](../security/threat-model.md#sign-off) by both maintainers. T-056 connectivity tests passed (run 50904473750). 27 of 59 threats are `Open`, including T-047 |
 | P0-02 | Model and wire types | [#4](https://github.com/lucabonne/kinevium-workbench/issues/4) | Passed | [P0-02](evidence/p0-02-e02.md) | Review pending |
 | P0-03 | mixed_robot_ws | [#16](https://github.com/lucabonne/kinevium-workbench/issues/16) | Passed | [P0-03](evidence/p0-03-e03.md) | Seven of seven faults observed live on all four core jobs (run 50904473750) |
 | P0-04 | Repository baseline | none | Passed | [P0-04](evidence/p0-04-e01.md) | Check detection passed. The live rules block force-push and deletion of `main` with no bypass; read on 2026-12-23, not tried |
@@ -46,14 +47,14 @@ A status is `Passed` only where a completed CI run can be cited. All 13 original
 | P0-11 | Storage and network options | [#15](https://github.com/lucabonne/kinevium-workbench/issues/15) | Partial | [P0-11](evidence/p0-11-e07.md) | Storage and Zenoh availability recorded (run 50904473750). Bag replay untested (KL-15) |
 | P0-12 | Desktop secrets | [#17](https://github.com/lucabonne/kinevium-workbench/issues/17) | Passed | [P0-12](evidence/p0-12-e04.md) | Real `gnome-keyring` in CI (run 51008764975); KWallet untested |
 | P0-13 | App and core connection | [#3](https://github.com/lucabonne/kinevium-workbench/issues/3) | Passed | [P0-13](evidence/p0-13-e02.md) | Real-mutation no-repeat passed (run 50904473750); the app reconciles unknown outcomes (run 51008764975) |
-| P0-14 | Evidence collection | [#18](https://github.com/lucabonne/kinevium-workbench/issues/18) | Partial | [P0-14](evidence/p0-14-e01.md) | No npm advisory open. E01 also needs the threat review; no CodeQL alert is open (SEC-014) |
+| P0-14 | Evidence collection | [#18](https://github.com/lucabonne/kinevium-workbench/issues/18) | Passed | [P0-14](evidence/p0-14-e01.md) | Passed with the threat model sign-off ([decision 5](phase-0-decisions.md)). No npm advisory or CodeQL alert is open (SEC-014) |
 | P0-15 | Benchmark inputs and demo | none | Passed | [P0-15](evidence/p0-15-e03.md) | First reference run on 2026-12-24, core operations only; reviewed by Davide Martinelli. No §14.3 target is proven |
 
 ## Security readiness checklist (§17.2)
 
 | # | Item | Evidence | Status |
 |---|---|---|---|
-| 1 | Threat model and trust boundaries | [Threat model](../security/threat-model.md), [P0-01](evidence/p0-01-e01.md) | Blocked: written, maintainer review missing |
+| 1 | Threat model and trust boundaries | [Threat model](../security/threat-model.md), [P0-01](evidence/p0-01-e01.md) | Passed: signed by both maintainers. The document is reviewed; 27 of 59 threats are still `Open` |
 | 2 | Pairing prototype and negative tests; no secret in journald or files | [P0-09](evidence/p0-09-e06.md) | Partial: pairing, revocation, one-year limit, files and journald passed on all four core jobs (run 51026926435). Renewal is incomplete (KL-20); `serve` does not exist yet |
 | 3 | Deny-by-default sandbox grants | [P0-07](evidence/p0-07-e05.md) | Passed at sandbox level (run 51016891693): folder grants with hidden exclusions, single-file grants, traversal, symlink repointing, environment, descriptor, network and marker tests. Folder grants exposed excluded files before PR #38. Open points: KL-21, KL-26, KL-28, KL-29. No consent UI. Hosted runners and one 24.04 desktop |
 | 4 | Trust and exclusion schema, permission checks, approval binding, hardened Git, locking | [P0-05](evidence/p0-05-e04.md), [P0-06](evidence/p0-06-e04.md), `core/kinevium_core/test/test_trust_policy.py::test_approval_hash_replay_tamper_expiry_and_no_secret_storage` | Passed at library level (run 51016891693). Git reads and folder identity failed the audit and were fixed in PR #38. Not wired into production |
@@ -113,13 +114,11 @@ Other limitations are in [Known limitations](known-limitations.md).
 
 1. P0-10: a reviewer accepts the decoder fallbacks.
 2. Only P0-07 and P0-15 have a reviewer. The other records and reviews have none.
-3. P0-14 waits for the threat model.
 
 Each blocked check needs a responsible maintainer (§17.2). The names below are proposals.
 
 | Blocked check | Affected capability | Responsible (proposed) | Follow-up |
 |---|---|---|---|
-| P0-01, checklist item 1 | Every privileged operation | Both | [#9](https://github.com/lucabonne/kinevium-workbench/issues/9) |
 | Checklist item 7: Electron review | Desktop app | Davide Martinelli | Sign the review; payload tests are [#49](https://github.com/lucabonne/kinevium-workbench/issues/49) |
 
 ## Repository rules
@@ -131,7 +130,7 @@ of `main` are blocked by rules with no bypass actors (read on 2026-12-23, not tr
 
 ## Owner actions still required
 
-- [ ] Sign off the threat model.
+- [x] Sign off the [threat model](../security/threat-model.md#sign-off).
 - [ ] Check and sign the [Electron and IPC review](electron-ipc-review.md).
 - [x] Read the alerts under **Security → Code scanning** and record them (SEC-014).
 - [x] Decide whether commits signed off only as `Claude <noreply@anthropic.com>` satisfy the DCO ([decision 11](phase-0-decisions.md)).

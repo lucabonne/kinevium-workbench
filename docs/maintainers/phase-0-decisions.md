@@ -16,7 +16,7 @@ passes. None of this closes Phase 0: see the [exit review](phase-0-exit-review.m
 | 2 | P0-07, sandbox | Enough for Phase 0. Static inspection moves to Phase 2. The test on a stock Ubuntu 24.04 desktop (KL-12) is planned together with the reference benchmark ([#44](https://github.com/lucabonne/kinevium-workbench/issues/44)). It must pass before launch evaluation (P4-05). |
 | 3 | P0-09, pairing | Enough for Phase 0. The checklist asks for a prototype, and P0-09 shows renewal of the desktop's certificate with a test clock. Automatic renewal, renewal of the agent's certificate (KL-20) and a test across two machines move to Phase 4, before `serve` is used with a real robot. |
 | 4 | P0-11, storage and network | Enough for Phase 0. Its acceptance passed. Bag replay (KL-15) moves to Phase 5. |
-| 5 | P0-14, evidence collection | Stays partial until the threat model is signed, then passes. |
+| 5 | P0-14, evidence collection | Stays partial until the threat model is signed, then passes. Signed: see the [sign-off](../security/threat-model.md#sign-off). |
 
 ## Known limitations
 
