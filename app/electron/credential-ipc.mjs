@@ -173,7 +173,7 @@ export function registerCredentialIpc({
     CREDENTIAL_CHANNELS.retryKeyring,
     guard(async () => {
       const status = store.retryKeyring();
-      if (status.mode === 'keyring_locked') {
+      if (status.availableActions.includes('retry_keyring')) {
         await offerRestart();
       }
       return { ok: true, status: sanitizeStatus(status) };
