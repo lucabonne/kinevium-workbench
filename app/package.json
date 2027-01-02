@@ -36,8 +36,8 @@
       "app-builder-lib>tar": "^8.1.12",
       "node-gyp>tar": "^8.1.12",
       "app-builder-lib>semver": "^7.8.6",
-      "app-builder-lib>minimatch": "^11.0.21",
-      "@electron/universal>minimatch": "^11.0.21",
+      "app-builder-lib>minimatch": "^11.0.25",
+      "@electron/universal>minimatch": "^11.0.25",
       "plist@<5.0.1": "^5.0.1"
     }
   },
