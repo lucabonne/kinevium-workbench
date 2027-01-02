@@ -205,7 +205,7 @@ Per §15.4, high-risk unmitigated defects in relevant security boundaries block 
 | 22 December 2026 | Two Phase 0 audits (AI-assisted; pending maintainer sign-off) | Core, agent and app at `b042a21` and `826a62b` | Nine defects, SEC-015 to SEC-023, fixed and recorded in the [findings register](findings.md). A maintainer still has to confirm the fixes |
 | 25 December 2026 | Check before sign-off (AI-assisted; requested by Davide Martinelli; pending maintainer sign-off) | All rows compared with design v0.13, the code and the tests at `b5deb72` | One defect in the Git exclusions, fixed separately in PR #66. Rows that promised more than the code does are corrected and marked **Not yet**; T-057 to T-059 and KL-26 to KL-29 added. 59 rows: 32 `Prototype`, 27 `Open`. No security gate passed |
 | 25 December 2026 | Luca Bonetti (AI-assisted), in [PR #67](https://github.com/lucabonne/kinevium-workbench/pull/67#issuecomment-8076651836) | The other 10 rows Luca owns (T-011, T-016 to T-022, T-049, T-050), against the code and tests at `2a7b42c` | Confirmed with corrections to T-016, T-049 and T-050, now included. This is not the sign-off |
-| 27 December 2026 | Luca Bonetti and Davide Martinelli | The whole document, as merged in PR #70 (`234cdef`) | Signed, see [Sign-off](#sign-off). 59 rows: 32 `Prototype`, 27 `Open`. This covers the entries above marked as pending sign-off, but does not confirm the fixes in the findings register |
+| 2 January 2027 | Luca Bonetti and Davide Martinelli | The whole document, as merged in PR #70 (`234cdef`) | Signed, see [Sign-off](#sign-off). 59 rows: 32 `Prototype`, 27 `Open`. This covers the entries above marked as pending sign-off, but does not confirm the fixes in the findings register. To correct later: T-010, T-026 and T-038 still list some existing tests as planned |
 
 ### Sign-off
 
@@ -219,5 +219,5 @@ It does not mean that the open threats are fixed, that Phase 0 is finished, or t
 
 | Maintainer | Decision | Date |
 |---|---|---|
-| Luca Bonetti | Pending | |
-| Davide Martinelli | Pending | |
+| Luca Bonetti | [Signed](https://github.com/lucabonne/kinevium-workbench/pull/72#issuecomment-8311317681) | 2027-01-02 |
+| Davide Martinelli | [Signed](https://github.com/lucabonne/kinevium-workbench/pull/72#issuecomment-8131860291) | 2026-12-27 |
